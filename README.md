@@ -437,7 +437,7 @@ graph LR
 
 | Env | When | How |
 |-----|------|-----|
-| `VLLM_SR_API_KEY` | vLLM-SR: 1M context, frontier-model router (free research key) | Vercel → Settings → Env Vars → Production+Preview |
+| `VLLM_SR_API_KEY` | vLLM-SR: 1M context, frontier-model router (`vllm-sr/auto`) | Vercel → Settings → Env Vars → Production+Preview |
 | `GEMINI_API_KEY` | Free Gemini API for the AI Agent (best free context) | Same |
 | `GROQ_API_KEY` / `NVIDIA_API_KEY` / `OPENROUTER_API_KEY` / `AGNES_API_KEY` / `OPENCODE_API_KEY` / `POOLSIDE_API_KEY` / `ATRIA_API_KEY` | Other presets | Same — or the user pastes their own key in Settings (localStorage) |
 | `MINERU_API_KEY` | Only if you move to MinerU's paid 200 MB / 200-page tier | Empty today: the free agent tier needs no key |
@@ -479,6 +479,18 @@ npx serve dist -l 3000
 | **Results** | `/results` | Bars + `Time analytics` (avg/slowest 5) + streak + detailed You vs Ans (full text) + **clean full-report PDF + Mistakes-only PDF (wrong Qs, options, your vs correct, KaTeX)** + proctor-lite counter + **Practice mistakes →** + inline 10s feedback → Discord |
 | **Revise** | `/revise` | **Mistake vault** — every wrong answer from every attempt, deduped by stem, with your answer vs correct; practice just those questions |
 | **Question bank** | `/bank` | **Teacher tool** — merge several paper JSONs, duplicate stems dropped automatically, open in Review or export the merged bank |
+
+**Answer inputs cover every type:** MCQ/true-false/match/AR buttons, MSQ checkboxes, NAT keypad, fill-blank text field, essay textarea (saved with the attempt), passage parent with linked children.
+
+### ☁️ Vercel Hobby — how the free tier is kept free
+
+| Lever | What we do |
+|---|---|
+| Function invocations | `status` is CDN-cached `s-maxage=300` and client-cached 1 h; `health` `s-maxage=120` + 24 h client cache; only `chat`/`ocr` are uncached |
+| OCR calls | one submit + one PUT + short polls per 20-page MinerU task (poll backoff 2.5 → 5 s); a 60-page scan = 3 tasks, not 60 polls |
+| Bandwidth | immutable caching for `/assets`, `/images`, `/fonts`; lazy chunks (pdf.js, KaTeX, html2pdf, GSAP) only load when used |
+| Bundles | English inline, `hi`/`hinglish` lazy; app flow ships without GSAP |
+| Functions count | 4 (`chat`, `ocr`, `status`, `health`) + `feedback`, each with an explicit `maxDuration` |
 | **About** | `/about` | **Motto: Dead PDFs? No fun. Most exams are CBT.** Free AI (ChatGPT / Gemini skill) → JSON, no signup, your little diagram mehnat, support via UPI/GitHub |
 | **Getting Started** | `/getting-started` | Skill + Agent + tutorial video `VQVJe_dz6AQ` + **Pro tips** (timer/bookmarks/keyboard/time/streak/PWA/storage) |
 | **Privacy** | `/privacy` | Private by design + analytics disclosure (Vercel anon / YouTube / Discord feedback / optional `VITE_GTM_ID`, opt-out `?no-track=1`) |

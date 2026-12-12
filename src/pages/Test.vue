@@ -292,6 +292,15 @@ function natKey(k: string) {
   if (k === "." && cur.includes(".")) return
   if (cur.replace("-", "").replace(".", "").length >= 10) return
   answers.value[q.value.id] = cur + k
+  status.value[q.value.id] = "answered"
+}
+
+/** fill-blank / essay typed answers */
+function setText(e: Event) {
+  if (!q.value) return
+  const v = (e.target as HTMLInputElement | HTMLTextAreaElement).value
+  if (v.trim()) { answers.value[q.value.id] = v; status.value[q.value.id] = "answered" }
+  else { delete answers.value[q.value.id]; status.value[q.value.id] = "notAnswered" }
 }
 
 /** Save & Next — commit current selection state and advance */
@@ -554,6 +563,28 @@ watch(timeLeft, (val) => {
                   <button @click="natKey('✓')" :class="['col-span-2 min-h-[44px] h-11 rounded-lg border border-pen/40 bg-pen/[0.08] text-pen grid place-items-center font-bold hover:bg-pen/[0.14] transition-colors', optFontClass]" :title="t('test.nat.saveAnsT')">✓</button>
                 </div>
               </div>
+            </div>
+
+            <!-- fill-blank / essay typed answers (these used to render no input at all) -->
+            <div v-if="q.type==='fill-blank' || q.type==='essay'" class="mt-5 min-w-0">
+              <div :class="['font-mono uppercase tracking-wider text-ink/45 mb-1.5', tinyFontClass]">{{ q.type === 'essay' ? t('test.essay.answer') : t('test.fill.answer') }}</div>
+              <textarea
+                v-if="q.type==='essay'"
+                :value="String(answers[q.id] || '')"
+                rows="5"
+                :placeholder="t('test.essay.ph')"
+                :class="['w-full rounded-xl border-2 border-ink/15 bg-paper px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-pen/40 focus:border-pen/50', qFontClass]"
+                @input="setText"
+              />
+              <input
+                v-else
+                type="text"
+                :value="String(answers[q.id] || '')"
+                :placeholder="t('test.fill.ph')"
+                :class="['w-full max-w-xl rounded-xl border-2 border-ink/15 bg-paper px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-pen/40 focus:border-pen/50', qFontClass]"
+                @input="setText"
+              />
+              <div v-if="q.type==='essay'" class="mt-1 text-[11px] text-ink/40">{{ t('test.essay.note') }}</div>
             </div>
           </div>
         </div>

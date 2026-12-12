@@ -78,6 +78,30 @@ missing. Never return a bare array, never wrap in markdown fences.
 | `difficulty` | `"easy" \| "medium" \| "hard" \| null`. |
 | `explanation` | Only if a solution is printed near the answer key. |
 
+## Reading OCR / Markdown input
+
+When the text you receive came from an OCR step (MinerU), it is **Markdown**, not a
+clean transcript. Handle it like this:
+
+- **Ignore furniture:** page numbers, running headers/footers, watermarks
+  ("Downloaded from …", "Visit …"), repeated instructions, `---` rules and image
+  placeholders `![](images/xxx.jpg)`. None of these are questions.
+- **Headings are structure, not questions:** `# Section A — Physics` sets
+  `section`/`subject`; a numbered line under it starts a new question.
+- **Tables are match/table questions:** keep rows readable — one option per line,
+  columns separated by a dash or comma. Never flatten a table into one word.
+- **Formulas are already LaTeX** (`$...$`); if OCR split one formula into two
+  fragments, rejoin them into a single `$...$`. If a fraction lost its `\frac`,
+  rebuild it from the layout (`a/b` on one line is a fraction).
+- **Two-column OCR sometimes interleaves lines.** If a stem reads as two
+  sentences spliced together, re-read the lines around it and reconstruct the
+  intended order before extracting.
+- **Merged/split tokens:** `x2` → `x^2` when the context is a power; `sqrt` → `\sqrt`.
+- **Missing options stay missing.** If only three options are legible, emit three —
+  do not invent a fourth. Set `answer: ""` if the key is unreadable.
+- **Question numbers:** OCR may restart numbering per section. Use the printed
+  number when unique, otherwise renumber sequentially and keep `section` accurate.
+
 ## Non-negotiables
 
 - **LaTeX stays LaTeX.** Keep `$...$`, `\(...\)`, `$$...$$` and commands

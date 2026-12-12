@@ -160,6 +160,9 @@ onBeforeUnmount(() => { ctx?.revert() })
             <li class="break-words"><b>{{ t('gs.tips.l5a') }}</b>{{ t('gs.tips.l5b') }}</li>
             <li class="break-words"><b>{{ t('gs.tips.l6a') }}</b>{{ t('gs.tips.l6b') }}</li>
             <li class="break-words"><b>{{ t('gs.tips.l7a') }}</b>{{ t('gs.tips.l7b') }}</li>
+            <li class="break-words"><b>{{ t('gs.tips.l8a') }}</b>{{ t('gs.tips.l8b') }}</li>
+            <li class="break-words"><b>{{ t('gs.tips.l9a') }}</b>{{ t('gs.tips.l9b') }}</li>
+            <li class="break-words"><b>{{ t('gs.tips.l10a') }}</b>{{ t('gs.tips.l10b') }}</li>
           </ul>
         </section>
       </div>

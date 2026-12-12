@@ -188,11 +188,19 @@ async function mineruJson(url: string, init: RequestInit): Promise<{ status: num
   return { status: r.status, json: j }
 }
 
-async function mineruSubmit(fileName: string, language = "en"): Promise<{ taskId: string; uploadUrl: string }> {
+async function mineruSubmit(fileName: string, language = "en", pageRange?: string): Promise<{ taskId: string; uploadUrl: string }> {
+  const body: Record<string, unknown> = {
+    file_name: fileName,
+    language,
+    is_ocr: true,
+    enable_formula: true,
+    enable_table: true,
+  }
+  if (pageRange) body.page_range = pageRange
   const { status, json } = await mineruJson(`${MINERU_AGENT}/parse/file`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ file_name: fileName, language, is_ocr: true, enable_formula: true, enable_table: true }),
+    body: JSON.stringify(body),
   })
   const data = (json.data || {}) as { task_id?: string; file_url?: string }
   if (status !== 200 || !data.task_id || !data.file_url) {
@@ -201,22 +209,22 @@ async function mineruSubmit(fileName: string, language = "en"): Promise<{ taskId
   return { taskId: data.task_id, uploadUrl: data.file_url }
 }
 
-export async function handleOcrSubmit(opts: { name?: string; language?: string }): Promise<{ status: number; json: unknown }> {
+export async function handleOcrSubmit(opts: { name?: string; language?: string; pageRange?: string }): Promise<{ status: number; json: unknown }> {
   try {
-    const { taskId, uploadUrl } = await mineruSubmit(opts.name || "paper.pdf", opts.language || "en")
+    const { taskId, uploadUrl } = await mineruSubmit(opts.name || "paper.pdf", opts.language || "en", opts.pageRange)
     return jsonOut(200, { taskId, uploadUrl })
   } catch (e) {
     return jsonOut(502, { error: e instanceof Error ? e.message : String(e) })
   }
 }
 
-export async function handleOcrInline(opts: { name?: string; base64?: string; language?: string }): Promise<{ status: number; json: unknown }> {
+export async function handleOcrInline(opts: { name?: string; base64?: string; language?: string; pageRange?: string }): Promise<{ status: number; json: unknown }> {
   const b64 = String(opts.base64 || "")
   if (!b64) return jsonOut(400, { error: "base64 file required" })
   const bytes = Buffer.from(b64, "base64")
   if (bytes.byteLength > 10 * 1024 * 1024) return jsonOut(413, { error: "MinerU accepts ≤10 MB — compress or split the PDF" })
   try {
-    const { taskId, uploadUrl } = await mineruSubmit(opts.name || "paper.pdf", opts.language || "en")
+    const { taskId, uploadUrl } = await mineruSubmit(opts.name || "paper.pdf", opts.language || "en", opts.pageRange)
     const put = await fetch(uploadUrl, { method: "PUT", body: bytes })
     if (!put.ok) return jsonOut(502, { error: `MinerU upload failed (${put.status})` })
     return jsonOut(200, { taskId })

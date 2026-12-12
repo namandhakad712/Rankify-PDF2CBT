@@ -12,12 +12,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === "OPTIONS") return res.status(204).end()
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" })
 
-  const body = (req.body || {}) as { step?: string; name?: string; language?: string; base64?: string; taskId?: string }
+  const body = (req.body || {}) as { step?: string; name?: string; language?: string; base64?: string; taskId?: string; pageRange?: string }
   const step = body.step || "submit"
   const out = step === "status"
     ? await handleOcrStatus({ taskId: body.taskId })
     : step === "inline"
-      ? await handleOcrInline({ name: body.name, base64: body.base64, language: body.language })
-      : await handleOcrSubmit({ name: body.name, language: body.language })
+      ? await handleOcrInline({ name: body.name, base64: body.base64, language: body.language, pageRange: body.pageRange })
+      : await handleOcrSubmit({ name: body.name, language: body.language, pageRange: body.pageRange })
   return res.status(out.status).json(out.json)
 }

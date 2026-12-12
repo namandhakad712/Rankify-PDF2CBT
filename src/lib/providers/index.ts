@@ -178,13 +178,26 @@ export async function fetchModels(baseUrl: string, apiKey?: string): Promise<str
   return (list as string[]).sort()
 }
 
+const ENV_CACHE_KEY = "rpdf2cbt-env-status"
+const ENV_TTL = 60 * 60 * 1000 // 1h — saves a function invocation per visit
 /** Which preset env keys exist server-side (true/false map; values never exposed) */
-export async function fetchEnvStatus(): Promise<Record<string, boolean>> {
+export async function fetchEnvStatus(force = false): Promise<Record<string, boolean>> {
+  try {
+    if (!force) {
+      const raw = localStorage.getItem(ENV_CACHE_KEY)
+      if (raw) {
+        const c = JSON.parse(raw) as { ts: number; data: Record<string, boolean> }
+        if (c?.ts && Date.now() - c.ts < ENV_TTL && c.data) return c.data
+      }
+    }
+  } catch {}
   try {
     const r = await fetch("/api/agent/status")
     if (!r.ok) return {}
     const j = (await r.json()) as { envKeys?: Record<string, boolean> }
-    return j.envKeys || {}
+    const data = j.envKeys || {}
+    try { localStorage.setItem(ENV_CACHE_KEY, JSON.stringify({ ts: Date.now(), data })) } catch {}
+    return data
   } catch {
     return {}
   }

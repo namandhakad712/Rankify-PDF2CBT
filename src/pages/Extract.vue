@@ -387,6 +387,7 @@ const agentError = ref<string | null>(null)
 const agentProgress = ref<AgentProgress[]>([])
 const resumeAvailable = ref(false)
 const forceOcr = ref(false)
+const ocrLanguage = ref("en")
 const ocrUsed = ref(false)
 const pipeStage = ref<PipeStage>("idle")
 const resultInfo = ref<{ questions: number; pages: number; provider: string; model: string; ocr: boolean } | null>(null)
@@ -419,13 +420,16 @@ async function startAgent(resume = false) {
   try {
     const buf = await pdfFile.value.arrayBuffer()
     let pages = await extractPdfPages(buf)
+    const pageCount = pages.length
     if (forceOcr.value || needsOcr(pages)) {
-      // text-to-text models can't read scans — MinerU first (free tier: ≤10 MB, ≤20 pages)
+      // text-to-text models can't read scans — MinerU first (free tier: ≤10 MB per file; 20-page tasks are batched)
       ocrUsed.value = true
       pipeStage.value = "ocr"
       agentProgress.value = [{ index: 0, status: "running", note: t("extract.agent.ocrRunningNote") }]
       pages = await ocrPdf(pdfFile.value, {
         signal: abortCtl.signal,
+        pageCount,
+        language: ocrLanguage.value,
         onNote: (note) => { agentProgress.value = [{ index: 0, status: "running", note }] },
       })
       if (abortCtl.signal.aborted) throw new Error("cancelled")
@@ -796,6 +800,16 @@ void (async () => {
             <div class="mt-2 px-3 py-2 rounded-lg bg-hlyellow/15 border border-hlyellow/30 text-[11px] text-ink/75 flex items-start gap-2">
               <span class="shrink-0 mt-0.5">⚠</span>
               <span>{{ t('extract.agent.ocrConsent') }}</span>
+            </div>
+            <div class="mt-2 flex items-center gap-2 text-[11px] text-ink/55">
+              <span class="font-mono text-[10px] uppercase tracking-wider text-ink/40">{{ t('extract.agent.ocrLang') }}</span>
+              <select v-model="ocrLanguage" class="border border-ink/15 rounded-lg px-2 py-1 bg-white text-[11px] text-ink focus:outline-none focus:ring-1 focus:ring-pen/40">
+                <option value="en">English</option>
+                <option value="devanagari">Hindi / Devanagari</option>
+                <option value="ch">Chinese + English</option>
+                <option value="latin">Latin scripts</option>
+              </select>
+              <span class="text-ink/40">{{ t('extract.agent.ocrLangHint') }}</span>
             </div>
           </div>
 

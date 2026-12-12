@@ -1,24 +1,15 @@
-feat: resume, mistake vault, question bank, proctor-lite, wizard, tests
+feat: complete answer inputs, MinerU page batching, free-tier budget, promo
 
-Student flow
-- Resume an interrupted test: answers/status/position/remaining time are
-  snapshotted to db.papers.state and restored on mount (banner + cleared on submit)
-- Mistake vault (/revise): wrong questions from every attempt, deduped by stem,
-  latest attempt wins, dismissible, "practice mistakes" builds a paper
-- Shared scoring module src/lib/score.ts (was duplicated in 3 places)
-
-Teacher flow
-- Question bank (/bank): drop several paper JSONs, duplicate stems dropped,
-  open merged bank in Review or export it
-- Proctor-lite: tab-switch + fullscreen-exit counters stored with the attempt
-  and shown on the results page
-
-UX / recovery
-- First-run wizard on /extract (skill / own key / scanned) with dismissal
-- "Find a working model" button in provider settings
-- Nav: Revise entry; Extract links to Revise + Question bank
-
-Quality
-- Vitest (18 cases) for parse/validate/score, `pnpm test`, CI test gate
-- i18n keys for everything new in en/hi/hinglish
-- AUDIT.md round 3, README features/routes/commands
+- vLLM-SR preset: keep only vllm-sr/auto (router picks the model)
+- CBT: fill-blank text field + essay textarea (these types previously rendered
+  no input); both persisted with the attempt; NAT now marks answered on keypress
+- MinerU: page_range passthrough + automatic 20-page task batching (60-page
+  scans no longer fail), OCR language selector (en/devanagari/ch/latin),
+  slower poll backoff to cut function invocations
+- Vercel budget: CDN s-maxage on status/health, client env-status cache (1 h)
+- Skill/AGENT.md: "Reading OCR / Markdown input" guidance for MinerU text
+- Home: dismissible rankify.qzz.io promo banner (UTM, rotating JEE/NEET copy,
+  reduced-motion aware)
+- Getting Started: pro tips for resume, mistake vault, question bank
+- i18n: parity restored, new promo/essay/OCR-language/tip strings in en/hi/hinglish
+- README: CBT input matrix + Vercel Hobby budget table; AUDIT round 4

@@ -190,3 +190,24 @@ class of bug that made practice say "correct" and the report say "wrong".
 Follow-ups not done: spaced repetition intervals (vault is currently "wrong on
 the latest attempt"), per-teacher paper collections, and proctor-lite UI in the
 printed report.
+
+---
+
+## Round 4 — CBT completeness, MinerU depth, Vercel budget, promo (2026-12-12)
+
+| Area | Change |
+|---|---|
+| Provider | vLLM-SR ships **`vllm-sr/auto` only** (the router picks the model; `norn-1` removed from the preset) |
+| CBT answer inputs | fill-blank gets a text field, essay a textarea (both persisted with the attempt). Before this, those two types rendered **no input at all**; MCQ/MSQ/NAT/match/AR already worked |
+| MinerU | page ranges: >20-page files are submitted as sequential 20-page tasks instead of failing; `page_range` passed through the proxy; OCR language selector (`en`, `devanagari`, `ch`, `latin`) |
+| MinerU polling | backoff 2.5 s → 5 s (fewer function invocations per scan) |
+| Vercel free tier | CDN `s-maxage` on `status` (300 s) and `health` (120 s); client-side 1 h env-status cache; audited invocation paths (see README table) |
+| Skill | new "Reading OCR / Markdown input" section: ignore page furniture, headings are sections, tables row-per-line, rejoin split formulas, never invent missing options |
+| Promo | dismissible `PromoBanner` on Home for **rankify.qzz.io** (UTM-tagged, rotating JEE/NEET copy, reduced-motion aware) |
+| i18n | en/hi/hinglish key parity restored (614 keys each); added promo/essay/OCR-language/new-pro-tip strings |
+| Guides | Getting Started pro-tips now cover resume, mistake vault and question bank |
+
+Not done / next: MSQ partial marking (deliberately all-or-nothing until a marking
+scheme is chosen), proctor counters in the printed PDF, MinerU premium tier
+(200 pages, zip output) behind `MINERU_API_KEY`, and spaced-repetition intervals
+in the vault.

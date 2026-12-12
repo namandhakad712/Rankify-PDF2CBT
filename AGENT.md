@@ -124,6 +124,13 @@ The renderer is KaTeX, so keep LaTeX verbatim inside strings:
 
 Scanned pages: reconstruct the LaTeX from the image; do not leave `x2`/`sqrt`.
 
+**OCR / Markdown input (MinerU):** OCR output is Markdown, so ignore page
+furniture (numbers, running headers, watermarks, repeated instructions,
+`![](images/…)` placeholders), treat `#` headings as sections rather than
+questions, keep tables row-per-line, and rejoin formulas the OCR split across
+lines. Full guidance: `skills/rankify-pdf-extract/SKILL.md` → "Reading OCR /
+Markdown input".
+
 ---
 
 ## 5. Answer encoding

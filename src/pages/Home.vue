@@ -179,6 +179,9 @@
         </div>
       </section>
 
+      <!-- ═══════════ SISTER SITE PROMO ═══════════ -->
+      <PromoBanner />
+
       <!-- ═══════════ TUTORIAL VIDEO ═══════════ -->
       <section class="paper relative py-10 lg:py-16 border-y-2 border-ink/[0.07] bg-white">
         <div class="mx-auto max-w-4xl px-5 text-center">
@@ -407,6 +410,7 @@ import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
 import Lenis from 'lenis'
 import { ArrowRight, ArrowUp, Plus } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
+import PromoBanner from '@/components/PromoBanner.vue'
 import CircularText from '@/components/CircularText.vue'
 import LangSwitch from '@/components/LangSwitch.vue'
 import ImageTrail from '@/components/ImageTrail.vue'

@@ -56,9 +56,6 @@ providers:
     # evaluation only, and every request is logged / used for training —
     # never send student PII. 429s carry Retry-After.
     models:
-      - id: vllm-sr/norn-1
-        contextWindow: 1048576
-        maxTokens: 32000
       - id: vllm-sr/auto
         contextWindow: 1048576
         maxTokens: 32000

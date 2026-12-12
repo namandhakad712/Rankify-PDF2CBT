@@ -1,10 +1,11 @@
 // Scanned-PDF handling: text-layer detection + MinerU parsing fallback.
 // Text-layer PDFs are read locally by pdf.js; image-only PDFs are sent to
-// MinerU (free "agent" tier: no key, ≤10 MB, ≤20 pages) and come back as
-// Markdown, which is then chunked for the page-by-page extractor.
+// MinerU and come back as Markdown, which is then chunked for the extractor.
 //
 // Why MinerU: Mistral OCR ended its free tier (paid plan required in 2026),
 // MinerU's agent API needs no token and preserves formulas/tables.
+// Agent tier: ≤10 MB per file, ≤20 pages per task → we batch page ranges so a
+// 60-page scan becomes three tasks instead of a hard failure.
 
 let pdfjsLib: typeof import("pdfjs-dist") | null = null
 export async function getPdfjs(): Promise<typeof import("pdfjs-dist")> {
@@ -26,19 +27,20 @@ export function needsOcr(pages: string[]): boolean {
 }
 
 const MINERU_MAX_BYTES = 10 * 1024 * 1024
+const PAGES_PER_TASK = 20
 
 function friendlyMineruError(status: number, raw: string): string {
   if (status === 429) return "MinerU free tier is rate-limited right now (no key needed, per-IP limit). Wait a minute and retry, or use the Skill flow for this paper."
-  if (status === 413) return "MinerU accepts PDFs up to 10 MB / 20 pages. Split the paper, or use the Skill flow."
-  if (/page count|pages/i.test(raw)) return "MinerU's free tier handles up to 20 pages per file. Split the paper, or use the Skill flow."
+  if (status === 413) return "MinerU accepts PDFs up to 10 MB. Split the paper, or use the Skill flow."
+  if (/page count|pages/i.test(raw)) return "MinerU rejected a page range. Retry, or use the Skill flow for this paper."
   return `MinerU failed (${status}): ${raw.slice(0, 240)}`
 }
 
-async function submitTask(file: File): Promise<{ taskId: string; uploadUrl: string }> {
+async function submitTask(file: File, language: string, pageRange?: string): Promise<{ taskId: string; uploadUrl: string }> {
   const r = await fetch("/api/agent/ocr", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ step: "submit", name: file.name || "paper.pdf", language: "en" }),
+    body: JSON.stringify({ step: "submit", name: file.name || "paper.pdf", language, pageRange }),
   })
   const text = await r.text()
   if (!r.ok) throw new Error(friendlyMineruError(r.status, text))
@@ -57,7 +59,7 @@ function fileToBase64(file: File): Promise<string> {
   })
 }
 
-async function uploadFile(file: File, uploadUrl: string): Promise<void> {
+async function uploadFile(file: File, uploadUrl: string, language: string, pageRange?: string): Promise<void> {
   try {
     const put = await fetch(uploadUrl, { method: "PUT", body: file })
     if (put.ok) return
@@ -71,7 +73,7 @@ async function uploadFile(file: File, uploadUrl: string): Promise<void> {
     const r = await fetch("/api/agent/ocr", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ step: "inline", name: file.name || "paper.pdf", language: "en", base64 }),
+      body: JSON.stringify({ step: "inline", name: file.name || "paper.pdf", language, pageRange, base64 }),
     })
     if (!r.ok) {
       const t = await r.text()
@@ -106,6 +108,46 @@ export function markdownToChunks(md: string, target = 1800): string[] {
 export interface OcrOpts {
   onNote?: (note: string) => void
   signal?: AbortSignal
+  /** MinerU language pack: "en" (default), "devanagari" (Hindi/marathi), … */
+  language?: string
+  /** Known page count → ranges of 20 are submitted as separate tasks. */
+  pageCount?: number
+}
+
+async function runTask(
+  file: File,
+  language: string,
+  pageRange: string | undefined,
+  label: string,
+  opts: OcrOpts,
+): Promise<string> {
+  opts.onNote?.(`${label}Contacting MinerU…`)
+  const { taskId, uploadUrl } = await submitTask(file, language, pageRange)
+  opts.onNote?.(`${label}Uploading PDF…`)
+  await uploadFile(file, uploadUrl, language, pageRange)
+
+  const started = Date.now()
+  let wait = 2500
+  while (Date.now() - started < 5 * 60 * 1000) {
+    if (opts.signal?.aborted) throw new Error("cancelled")
+    await sleep(wait)
+    wait = Math.min(wait + 1000, 5000)
+    opts.onNote?.(`${label}MinerU is reading the pages… (${Math.round((Date.now() - started) / 1000)}s)`)
+    const r = await fetch("/api/agent/ocr", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ step: "status", taskId }),
+    })
+    const text = await r.text()
+    if (!r.ok) {
+      if (r.status >= 500) continue // still converting
+      throw new Error(friendlyMineruError(r.status, text))
+    }
+    const j = JSON.parse(text) as { state: string; markdown?: string; error?: string }
+    if (j.state === "failed") throw new Error(j.error || "MinerU could not read this PDF")
+    if (j.state === "done" && j.markdown) return j.markdown
+  }
+  throw new Error("MinerU took too long (5 min). Retry, or use the Skill flow for this paper.")
 }
 
 /** Parse a scanned/image PDF with MinerU; returns Markdown chunks. */
@@ -114,36 +156,25 @@ export async function ocrPdf(file: File, opts: OcrOpts = {}): Promise<string[]> 
   if (file.size > MINERU_MAX_BYTES) {
     throw new Error("MinerU accepts PDFs up to 10 MB. Split the paper, or use the Skill flow (Gemini handles bigger uploads on paid plans).")
   }
-  opts.onNote?.("Contacting MinerU…")
-  const { taskId, uploadUrl } = await submitTask(file)
-  opts.onNote?.("Uploading PDF…")
-  await uploadFile(file, uploadUrl)
-
-  const started = Date.now()
-  let note = "MinerU is reading the pages…"
-  while (Date.now() - started < 5 * 60 * 1000) {
-    if (opts.signal?.aborted) throw new Error("cancelled")
-    await sleep(3000)
-    opts.onNote?.(note)
-    const r = await fetch("/api/agent/ocr", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ step: "status", taskId }),
-    })
-    const text = await r.text()
-    if (!r.ok) {
-      // transient 5xx (still converting) → keep polling a while
-      if (r.status >= 500) { note = "MinerU is still converting…"; continue }
-      throw new Error(friendlyMineruError(r.status, text))
+  const language = opts.language || "en"
+  const total = Math.max(1, opts.pageCount || 0)
+  const ranges: (string | undefined)[] = []
+  if (total > PAGES_PER_TASK) {
+    for (let start = 1; start <= total; start += PAGES_PER_TASK) {
+      ranges.push(`${start}-${Math.min(start + PAGES_PER_TASK - 1, total)}`)
     }
-    const j = JSON.parse(text) as { state: string; markdown?: string; error?: string }
-    if (j.state === "failed") throw new Error(j.error || "MinerU could not read this PDF")
-    if (j.state === "done" && j.markdown) {
-      const chunks = markdownToChunks(j.markdown)
-      if (!chunks.length) throw new Error("MinerU returned no text — is the scan readable?")
-      return chunks
-    }
-    note = `MinerU is reading the pages… (${Math.round((Date.now() - started) / 1000)}s)`
+  } else {
+    ranges.push(undefined)
   }
-  throw new Error("MinerU took too long (5 min). Retry, or use the Skill flow for this paper.")
+
+  const parts: string[] = []
+  for (let i = 0; i < ranges.length; i++) {
+    const range = ranges[i]
+    const label = range ? `Pages ${range} (${i + 1}/${ranges.length}) · ` : ""
+    const md = await runTask(file, language, range, label, opts)
+    parts.push(md)
+  }
+  const chunks = markdownToChunks(parts.join("\n\n"))
+  if (!chunks.length) throw new Error("MinerU returned no text — is the scan readable?")
+  return chunks
 }
