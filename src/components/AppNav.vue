@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { RouterLink } from 'vue-router'
-import { BookOpen, Info, ShieldCheck, ArrowRight, Menu, X } from 'lucide-vue-next'
+import { BookOpen, Info, ShieldCheck, ArrowRight, Menu, X, RotateCcw } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import LangSwitch from '@/components/LangSwitch.vue'
 import FeedbackFab from '@/components/FeedbackFab.vue'
@@ -61,6 +61,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
       </RouterLink>
 
       <div class="hidden md:flex items-center gap-1">
+        <RouterLink to="/revise" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
+          <RotateCcw class="w-4 h-4" /> {{ t('nav.revise') }}
+        </RouterLink>
         <RouterLink to="/getting-started" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
           <BookOpen class="w-4 h-4" /> {{ t('nav.guide') }}
         </RouterLink>
@@ -99,6 +102,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
 
     <!-- Mobile menu — the only way to reach Guide/About/Privacy on a phone -->
     <div v-if="menuOpen" class="md:hidden mt-2 rounded-2xl border border-ink/[0.08] bg-white/95 backdrop-blur-md shadow-[0_10px_30px_-14px_rgba(35,32,58,0.3)] p-2 grid gap-1">
+      <RouterLink to="/revise" class="flex items-center gap-2.5 rounded-xl px-3.5 py-3 text-[15px] font-medium text-ink/70 hover:bg-paper hover:text-ink min-h-[44px]" @click="menuOpen = false">
+        <RotateCcw class="w-4 h-4" /> {{ t('nav.revise') }}
+      </RouterLink>
       <RouterLink to="/getting-started" class="flex items-center gap-2.5 rounded-xl px-3.5 py-3 text-[15px] font-medium text-ink/70 hover:bg-paper hover:text-ink min-h-[44px]" @click="menuOpen = false">
         <BookOpen class="w-4 h-4" /> {{ t('nav.guide') }}
       </RouterLink>

@@ -5,6 +5,8 @@ const Extract = () => import("@/pages/Extract.vue")
 const Review = () => import("@/pages/Review.vue")
 const Test = () => import("@/pages/Test.vue")
 const Results = () => import("@/pages/Results.vue")
+const Revise = () => import("@/pages/Revise.vue")
+const Bank = () => import("@/pages/Bank.vue")
 const About = () => import("@/pages/About.vue")
 const GettingStarted = () => import("@/pages/GettingStarted.vue")
 const Privacy = () => import("@/pages/Privacy.vue")
@@ -19,6 +21,8 @@ export const router = createRouter({
     { path: "/cbt/interface", redirect: "/extract" },
     { path: "/test", name: "test", component: Test },
     { path: "/results", name: "results", component: Results, alias: ["/cbt/results"] },
+    { path: "/revise", name: "revise", component: Revise, alias: ["/mistakes"] },
+    { path: "/bank", name: "bank", component: Bank, alias: ["/question-bank"] },
     { path: "/about", name: "about", component: About },
     { path: "/getting-started", name: "getting-started", component: GettingStarted },
     { path: "/privacy", name: "privacy", component: Privacy },

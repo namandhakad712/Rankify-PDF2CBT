@@ -28,6 +28,7 @@ export interface Result {
   timeSpent?: Record<string, number>
   bookmarks?: Record<string, boolean>
   timeLeft?: number
+  proctor?: { tabSwitches: number; fullscreenExits: number; startedAt: number; endedAt: number }
 }
 
 export interface Settings {

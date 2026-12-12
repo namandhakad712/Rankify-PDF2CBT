@@ -211,6 +211,40 @@ async function refreshHealth() {
 }
 void fetchHealthStatus().then((h) => { healthStatus.value = h; healthLastChecked.value = Date.now() })
 
+/** One-click recovery when a free tier dies: health-check, then pick a ready+healthy provider. */
+const findStatus = ref<string | null>(null)
+async function findWorkingModel() {
+  findStatus.value = null
+  healthChecking.value = true
+  try {
+    const h = await fetchHealthStatus(true)
+    healthStatus.value = h
+    healthLastChecked.value = Date.now()
+    const okPreset = providerList.value.find((p) => p.isPreset && presetReady(p) && h[p.id]?.ok)
+    const pick = okPreset || providerList.value.find((p) => !p.isPreset || presetReady(p))
+    if (pick) {
+      selectProvider(pick.id)
+      findStatus.value = `✓ ${t('extract.settings.found')} ${pick.name} · ${pick.model || pick.models[0] || ''}`
+    } else {
+      findStatus.value = t('extract.settings.findWorkingNone')
+    }
+  } finally { healthChecking.value = false }
+}
+
+/* ── First-run wizard: three lanes instead of two empty tabs ── */
+const showWizard = ref(!localStorage.getItem('rpdf2cbt-onboarded'))
+function dismissWizard() {
+  showWizard.value = false
+  try { localStorage.setItem('rpdf2cbt-onboarded', '1') } catch {}
+}
+function wizardPick(lane: 'skill' | 'key' | 'scan') {
+  dismissWizard()
+  if (lane === 'skill') { activeTab.value = 'skill'; return }
+  activeTab.value = 'agent'
+  if (lane === 'scan') forceOcr.value = true
+  else showSettings.value = true
+}
+
 const activeProvider = computed(() => providerList.value.find((p) => p.id === activeProviderId.value))
 /** MinerU's agent tier needs no key, so OCR is always available (≤10 MB / ≤20 pages). */
 const ocrReady = computed(() => true)
@@ -633,6 +667,32 @@ void (async () => {
       </h1>
       <p class="ex-sub text-ink/60 mt-3 max-w-xl text-[16px] leading-relaxed">{{ t('extract.sub') }}</p>
 
+      <!-- First-run wizard -->
+      <div v-if="showWizard" class="mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.24)]">
+        <div class="flex items-start justify-between gap-3">
+          <div class="font-display font-bold tracking-tight break-words">{{ t('extract.wizard.title') }}</div>
+          <button class="shrink-0 text-ink/35 hover:text-ink text-lg leading-none" aria-label="Dismiss" @click="dismissWizard">✕</button>
+        </div>
+        <div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button class="text-left rounded-2xl border-2 border-ink/10 p-3.5 hover:border-pen hover:bg-pen/[0.03] transition-colors min-h-[44px]" @click="wizardPick('skill')">
+            <div class="text-lg">✨</div>
+            <div class="mt-1 font-display font-extrabold text-sm">{{ t('extract.wizard.skill') }}</div>
+            <div class="text-[11px] text-ink/50 leading-snug mt-0.5">{{ t('extract.wizard.skillSub') }}</div>
+          </button>
+          <button class="text-left rounded-2xl border-2 border-ink/10 p-3.5 hover:border-pen hover:bg-pen/[0.03] transition-colors min-h-[44px]" @click="wizardPick('key')">
+            <div class="text-lg">🔑</div>
+            <div class="mt-1 font-display font-extrabold text-sm">{{ t('extract.wizard.key') }}</div>
+            <div class="text-[11px] text-ink/50 leading-snug mt-0.5">{{ t('extract.wizard.keySub') }}</div>
+          </button>
+          <button class="text-left rounded-2xl border-2 border-ink/10 p-3.5 hover:border-pen hover:bg-pen/[0.03] transition-colors min-h-[44px]" @click="wizardPick('scan')">
+            <div class="text-lg">📷</div>
+            <div class="mt-1 font-display font-extrabold text-sm">{{ t('extract.wizard.scan') }}</div>
+            <div class="text-[11px] text-ink/50 leading-snug mt-0.5">{{ t('extract.wizard.scanSub') }}</div>
+          </button>
+        </div>
+        <button class="mt-3 text-[11px] font-semibold text-ink/35 hover:text-ink/70" @click="dismissWizard">{{ t('extract.wizard.dismiss') }}</button>
+      </div>
+
       <div class="mt-10 grid gap-8">
         <!-- Step I — Skill (paste JSON) -->
         <!-- Flow tabs -->
@@ -764,11 +824,13 @@ void (async () => {
                     </span>
                     <span class="text-[10px] text-ink/40">{{ t('extract.settings.ocrReadyNote') }}</span>
                   </div>
-                  <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-2 flex-wrap">
                     <button @click="refreshHealth" :disabled="healthChecking" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-ink/10 bg-paper text-[11px] font-bold text-ink/70 hover:border-pen hover:text-pen disabled:opacity-40">{{ healthChecking ? 'Checking…' : '↻ Recheck providers' }}</button>
+                    <button @click="findWorkingModel" :disabled="healthChecking" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-pen/30 bg-pen/[0.05] text-[11px] font-bold text-pen hover:bg-pen/[0.1] disabled:opacity-40">🎯 {{ t('extract.settings.findWorking') }}</button>
                     <span v-if="healthLastChecked" class="font-mono text-[10px] text-ink/35">last: {{ new Date(healthLastChecked).toLocaleTimeString() }} · cached 24h</span>
                     <span v-else class="font-mono text-[10px] text-ink/35">cached 24h</span>
                   </div>
+                  <p v-if="findStatus" class="text-[11px] font-semibold" :class="findStatus.startsWith('✓') ? 'text-green-700' : 'text-amber-600'">{{ findStatus }}</p>
 
                   <div>
                     <div class="font-mono text-[10px] font-bold tracking-[0.25em] text-ink/45 mb-2">{{ t('extract.settings.preconfigured') }}</div>
@@ -926,6 +988,8 @@ void (async () => {
             <div class="text-xs text-ink/60 mt-0.5 leading-snug">Browser IndexedDB is limited (Safari ~50MB). Export old papers as JSON before deleting — otherwise they'll be lost on "Clear site data". You have <b>{{ totalStored }} papers</b> saved{{ storageEstimate ? ` · ${ (storageEstimate.usage/1024/1024).toFixed(1)} / ${(storageEstimate.quota/1024/1024).toFixed(0)} MB (${storageEstimate.pct}%)` : '' }}.</div>
           </div>
           <div class="flex flex-wrap gap-2 shrink-0">
+            <RouterLink to="/revise" class="min-h-[40px] inline-flex items-center px-4 py-2 rounded-xl border-2 border-redmargin/25 bg-white text-xs font-bold text-redmargin hover:bg-redmargin/[0.05]">{{ t('extract.reviseLink') }}</RouterLink>
+            <RouterLink to="/bank" class="min-h-[40px] inline-flex items-center px-4 py-2 rounded-xl border-2 border-ink/15 bg-white text-xs font-bold text-ink/70 hover:border-pen hover:text-pen">{{ t('extract.bankLink') }}</RouterLink>
             <button @click="exportAllJSON" class="min-h-[40px] px-4 py-2 rounded-xl bg-ink text-white text-xs font-bold hover:bg-ink/90 transition-colors">⤓ Export all JSON</button>
             <button @click="scrollToPastManager" class="min-h-[40px] px-4 py-2 rounded-xl border-2 border-ink/15 bg-white text-xs font-bold text-ink/70 hover:border-ink/30">Manage →</button>
           </div>

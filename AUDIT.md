@@ -168,3 +168,25 @@ provider modal behind an "Advanced" affordance, step numbers on Extract
 (1 upload → 2 extract → 3 review), and never show a control that cannot work
 (no OCR toggle without a working OCR path, no greyed-out provider without a
 "Use my key" escape hatch).
+
+---
+
+## Round 3 — student & teacher features (2026-12-12)
+
+| Feature | Where | How it works |
+|---|---|---|
+| **Resume an interrupted test** | `Test.vue`, `db.papers.state` | answers/status/position/remaining time are snapshotted (debounced on answer change + every 15 s); restored on mount with a "resumed" banner; cleared on submit |
+| **Mistake vault** | `/revise`, `src/lib/score.ts` | every wrong question from every stored attempt, deduped by `stemKey`, latest attempt wins; dismiss per item (localStorage) or practice the whole set as a paper |
+| **Question bank** | `/bank` | drop multiple paper JSONs → parsed with the same `parsePastedJSON` → duplicate stems dropped → open in Review or export |
+| **Proctor-lite** | `Test.vue` → `Result.proctor` → `/results` | counts tab switches + fullscreen exits, stored with the attempt and shown on the report; live chip in the test header |
+| **First-run wizard** | `Extract.vue` | three lanes (skill / own API key / scanned) instead of two unexplained tabs; dismissal stored in `rpdf2cbt-onboarded` |
+| **Find a working model** | Settings | health-checks presets and jumps to the first ready+healthy one, else explains what to do |
+| **Unit tests** | `src/lib/__tests__/*` | 18 Vitest cases for `parse` / `validate` / `score` (MSQ ordering, NAT trim, LaTeX preservation, dedupe, negative marking); CI runs `pnpm test` |
+
+Scoring now has one implementation (`src/lib/score.ts`) instead of three slightly
+different copies in `Results.vue`, `Test.vue` and `Results` exports — the exact
+class of bug that made practice say "correct" and the report say "wrong".
+
+Follow-ups not done: spaced repetition intervals (vault is currently "wrong on
+the latest attempt"), per-teacher paper collections, and proctor-lite UI in the
+printed report.

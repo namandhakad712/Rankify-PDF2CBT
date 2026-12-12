@@ -1,0 +1,24 @@
+feat: resume, mistake vault, question bank, proctor-lite, wizard, tests
+
+Student flow
+- Resume an interrupted test: answers/status/position/remaining time are
+  snapshotted to db.papers.state and restored on mount (banner + cleared on submit)
+- Mistake vault (/revise): wrong questions from every attempt, deduped by stem,
+  latest attempt wins, dismissible, "practice mistakes" builds a paper
+- Shared scoring module src/lib/score.ts (was duplicated in 3 places)
+
+Teacher flow
+- Question bank (/bank): drop several paper JSONs, duplicate stems dropped,
+  open merged bank in Review or export it
+- Proctor-lite: tab-switch + fullscreen-exit counters stored with the attempt
+  and shown on the results page
+
+UX / recovery
+- First-run wizard on /extract (skill / own key / scanned) with dismissal
+- "Find a working model" button in provider settings
+- Nav: Revise entry; Extract links to Revise + Question bank
+
+Quality
+- Vitest (18 cases) for parse/validate/score, `pnpm test`, CI test gate
+- i18n keys for everything new in en/hi/hinglish
+- AUDIT.md round 3, README features/routes/commands

@@ -29,6 +29,9 @@ jobs:
       - name: Typecheck
         run: pnpm exec vue-tsc -b --noEmit
 
+      - name: Unit tests
+        run: pnpm test
+
       - name: Build (Vite + Rolldown)
         run: pnpm build
 

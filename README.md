@@ -402,6 +402,8 @@ graph LR
 + ⚡ Context-aware batching from providers.yaml limits + question-like page skip + per-page checkpoints
 + 🚀 App flow ships without GSAP (WAAPI animations) and without non-English locale chunks
 + 🧭 vLLM-SR preset: 1M context, frontier-model router, free research key — "Use my key" in Settings
++ ↩️ Resume an interrupted test · 🎯 mistake vault · 🗂️ teacher question bank · 👁 proctor-lite
++ ✅ 18 Vitest cases around the JSON contract and scoring + CI gate
 ```
 
 ### 📦 **Bundle shape (post-optimization)**
@@ -473,8 +475,10 @@ npx serve dist -l 3000
 | **Home** | `/` | Hero + sponsor heart + scanner + bento + FAQ — `Home.vue` |
 | **Extract** | `/extract` | Skill paste tab + AI Agent (8 presets, your own key or server env, page-chunked with checkpoints, MinerU for scans) + 24h-cached health check |
 | **Review** | `/review` | Edit + per-Q `DiagramCropper.vue` + `Ctrl+K` search + Student/Teacher/Blank PDF export with branding per page + full-page sponsor |
-| **Test** | `/test` | CBT shell, 5-state palette + **timer presets 15-180m (auto-submit at 0:00)** + **Practice instant ✓/✗ (palette green=correct/red=wrong)** + **bookmark ★ + keyboard 1-4/←→/N/P/M/C/B** + **proportional font A-/A+ (stem+options+NAT) + fullscreen** + per-Q `timeSpent` + streak |
-| **Results** | `/results` | Bars + `Time analytics` (avg/slowest 5) + streak + detailed You vs Ans (full text) + **clean full-report PDF + Mistakes-only PDF (wrong Qs, options, your vs correct, KaTeX)** + inline 10s feedback → Discord |
+| **Test** | `/test` | CBT shell, 5-state palette + **resume after refresh** + **timer presets 15-180m (auto-submit at 0:00)** + **Practice instant ✓/✗ (palette green=correct/red=wrong)** + **bookmark ★ + keyboard 1-4/←→/N/P/M/C/B** + **proportional font A-/A+ (stem+options+NAT) + fullscreen** + **proctor-lite (tab switches / fullscreen exits)** + per-Q `timeSpent` + streak |
+| **Results** | `/results` | Bars + `Time analytics` (avg/slowest 5) + streak + detailed You vs Ans (full text) + **clean full-report PDF + Mistakes-only PDF (wrong Qs, options, your vs correct, KaTeX)** + proctor-lite counter + **Practice mistakes →** + inline 10s feedback → Discord |
+| **Revise** | `/revise` | **Mistake vault** — every wrong answer from every attempt, deduped by stem, with your answer vs correct; practice just those questions |
+| **Question bank** | `/bank` | **Teacher tool** — merge several paper JSONs, duplicate stems dropped automatically, open in Review or export the merged bank |
 | **About** | `/about` | **Motto: Dead PDFs? No fun. Most exams are CBT.** Free AI (ChatGPT / Gemini skill) → JSON, no signup, your little diagram mehnat, support via UPI/GitHub |
 | **Getting Started** | `/getting-started` | Skill + Agent + tutorial video `VQVJe_dz6AQ` + **Pro tips** (timer/bookmarks/keyboard/time/streak/PWA/storage) |
 | **Privacy** | `/privacy` | Private by design + analytics disclosure (Vercel anon / YouTube / Discord feedback / optional `VITE_GTM_ID`, opt-out `?no-track=1`) |
@@ -489,6 +493,7 @@ All docs = Vue SFC in `src/pages/`, routed via `src/router/index.ts:3`,SEO via `
 
 ```bash
 pnpm exec vue-tsc -b --noEmit  # typecheck
+pnpm test                      # 18 unit tests (parse/validate/score)
 pnpm build                     # keep the initial bundle <350KB (heavy libs are lazy chunks)
 ```
 <br>

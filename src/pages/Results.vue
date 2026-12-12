@@ -6,7 +6,14 @@ import katex from "katex"
 import { t } from "@/lib/i18n"
 const router = useRouter()
 
-interface LastResult { paper: import("@/types").UniversalPaper; answers: Record<string,string | string[]>; createdAt: number; timeSpent?: Record<string, number>; bookmarks?: Record<string, boolean> }
+interface LastResult {
+  paper: import("@/types").UniversalPaper
+  answers: Record<string,string | string[]>
+  createdAt: number
+  timeSpent?: Record<string, number>
+  bookmarks?: Record<string, boolean>
+  proctor?: { tabSwitches: number; fullscreenExits: number; startedAt: number; endedAt: number }
+}
 const result = ref<LastResult | null>(null)
 const scoreDisplay = ref(0)
 
@@ -471,8 +478,12 @@ const grade = computed(() => {
         <div>
           <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-2">{{ t('results.eyebrow') }}</div>
           <h1 class="text-4xl md:text-6xl font-display font-extrabold tracking-tight">{{ t('results.h1a') }}<span class="relative inline-block">{{ t('results.h1b') }}<span class="absolute inset-x-[-4px] inset-y-[16%] -z-10 rounded-sm bg-hlgreen"></span></span></h1>
+          <div v-if="result?.proctor && (result.proctor.tabSwitches || result.proctor.fullscreenExits)" class="mt-2 inline-flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 font-mono text-[10px] font-bold text-amber-700">
+            👁 {{ t('results.proctor') }}: {{ result?.proctor?.tabSwitches }} tab · {{ result?.proctor?.fullscreenExits }} fullscreen
+          </div>
         </div>
         <div class="flex items-center gap-3">
+          <button v-if="stats && stats.wrong>0" class="no-print px-4 py-2.5 rounded-xl border-2 border-redmargin/30 text-sm font-bold text-redmargin hover:bg-redmargin/[0.06] transition-colors" @click="router.push('/revise')">↩ {{ t('revise.practice') }} ({{ stats.wrong }})</button>
           <button class="no-print px-4 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors" @click="exportPdf">⤓ {{ t('results.exportPdf') }}</button>
           <button v-if="stats && stats.wrong>0" class="no-print px-4 py-2.5 rounded-xl bg-redmargin text-white text-sm font-bold hover:brightness-110 transition-colors" @click="exportMistakes">⤓ Mistakes ({{ stats.wrong }}) — with options</button>
           <div v-if="stats" class="grade grid h-20 w-20 rotate-6 place-items-center rounded-full border-[3px] border-redmargin font-hand text-4xl font-bold text-redmargin bg-redmargin/[0.04]">{{ grade }}</div>

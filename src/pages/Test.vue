@@ -118,6 +118,45 @@ function flushQTimer() {
 const q = computed(() => paper.value?.questions[idx.value] ?? null)
 const total = computed(() => paper.value?.questions.length ?? 0)
 
+/* ── Resume + proctor-lite ── */
+const resumeNotice = ref(false)
+const proctor = ref({ tabSwitches: 0, fullscreenExits: 0, startedAt: Date.now(), endedAt: 0 })
+let enteredFullscreen = false
+function onVisibility() {
+  if (!practiceMode.value && document.hidden) proctor.value.tabSwitches++
+}
+function onFullscreenChange() {
+  if (document.fullscreenElement) { enteredFullscreen = true; return }
+  if (!practiceMode.value && enteredFullscreen) proctor.value.fullscreenExits++
+}
+
+let progressTimer: number | null = null
+function progressSnapshot() {
+  if (!paper.value) return null
+  return {
+    currentQ: idx.value,
+    answers: JSON.parse(JSON.stringify(answers.value)),
+    timeSpent: JSON.parse(JSON.stringify(timeSpent.value)),
+    status: JSON.parse(JSON.stringify(status.value)),
+    remainingSeconds: timeLeft.value,
+  }
+}
+function persistProgressNow() {
+  if (!paper.value || submitted || practiceMode.value) return
+  const state = progressSnapshot()
+  if (!state) return
+  void getDB().papers.put({
+    id: "current",
+    paper: JSON.parse(JSON.stringify(paper.value)),
+    state: state as never,
+    updatedAt: Date.now(),
+  }).catch(() => { /* quota/private mode */ })
+}
+function persistProgressSoon() {
+  if (progressTimer) clearTimeout(progressTimer)
+  progressTimer = window.setTimeout(persistProgressNow, 700)
+}
+
 onMounted(async () => {
   const raw = localStorage.getItem("rpdf2cbt-current") || localStorage.getItem("rpdf2cbt-review")
   if (raw) paper.value = JSON.parse(raw)
@@ -133,9 +172,23 @@ onMounted(async () => {
     if (!status.value[qq.id]) status.value[qq.id] = "notVisited"
     if (timeSpent.value[qq.id] == null) timeSpent.value[qq.id] = 0
   })
+  // Resume an interrupted attempt (answers/position/remaining time)
+  try {
+    const rec = await getDB().papers.get("current")
+    if (rec?.state && !practiceMode.value && rec.paper?.questions?.length === paper.value.questions.length) {
+      answers.value = (rec.state.answers as Record<string, string | string[]>) || {}
+      Object.assign(status.value, rec.state.status || {})
+      Object.assign(timeSpent.value, rec.state.timeSpent || {})
+      if (rec.state.remainingSeconds > 0) timeLeft.value = rec.state.remainingSeconds
+      idx.value = Math.min(Math.max(0, rec.state.currentQ || 0), paper.value.questions.length - 1)
+      resumeNotice.value = true
+    }
+  } catch { /* no saved state */ }
   if (!paper.value.questions.length) return
-  status.value[paper.value.questions[0].id] = "notAnswered"
-  startQTimer(paper.value.questions[0].id)
+  if (!status.value[paper.value.questions[idx.value].id] || status.value[paper.value.questions[idx.value].id] === "notVisited") {
+    status.value[paper.value.questions[idx.value].id] = "notAnswered"
+  }
+  startQTimer(paper.value.questions[idx.value].id)
   timer = window.setInterval(() => {
     if (!practiceMode.value && timeLeft.value > 0) {
       timeLeft.value -= 1
@@ -143,14 +196,22 @@ onMounted(async () => {
     }
     // also accumulate per-q (1s granularity) even in practice for analytics
     if (activeQId) timeSpent.value[activeQId] = (timeSpent.value[activeQId] || 0) + 1
+    if (!practiceMode.value && timeLeft.value % 15 === 0) persistProgressNow()
   }, 1000)
   // 4. keyboard nav
   window.addEventListener("keydown", onKey)
+  document.addEventListener("visibilitychange", onVisibility)
+  document.addEventListener("fullscreenchange", onFullscreenChange)
+  watch([answers, status, idx], persistProgressSoon, { deep: true })
 })
 
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer)
+  if (progressTimer) clearTimeout(progressTimer)
+  persistProgressNow()
   window.removeEventListener("keydown", onKey)
+  document.removeEventListener("visibilitychange", onVisibility)
+  document.removeEventListener("fullscreenchange", onFullscreenChange)
   flushQTimer()
 })
 
@@ -315,6 +376,7 @@ function submit() {
     timeLeft: timeLeft.value,
     timeSpent: { ...timeSpent.value },
     bookmarks: { ...bookmarks.value },
+    proctor: { ...proctor.value, endedAt: Date.now() },
     createdAt: Date.now(),
   }
   localStorage.setItem("rpdf2cbt-last-result", JSON.stringify(result))
@@ -332,6 +394,7 @@ function submit() {
   // await it, and keep answers/status with the attempt so old reports work.
   const plainPaper = JSON.parse(JSON.stringify(paper.value)) as typeof paper.value
   const percentage = total.value ? Math.round(100 * correct / total.value) : 0
+  proctor.value.endedAt = Date.now()
   void getDB().results.add({
     paperId: "current",
     paper: plainPaper,
@@ -343,7 +406,10 @@ function submit() {
     timeSpent: JSON.parse(JSON.stringify(timeSpent.value)),
     bookmarks: JSON.parse(JSON.stringify(bookmarks.value)),
     timeLeft: timeLeft.value,
+    proctor: JSON.parse(JSON.stringify(proctor.value)),
   }).catch((e) => console.warn("[results] could not store attempt", e))
+  // an attempt that has been submitted can no longer be resumed
+  void getDB().papers.put({ id: "current", paper: plainPaper, updatedAt: Date.now() }).catch(() => {})
   router.push("/results")
 }
 
@@ -407,6 +473,11 @@ watch(timeLeft, (val) => {
           <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3v5H3M16 3v5h5M3 16v5h5M16 16v5h5"/></svg>
         </button>
         <button @click="practiceMode = !practiceMode" :class="['min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors', practiceMode ? 'bg-hlyellow border-hlyellow text-ink' : 'bg-paper border-ink/12 text-ink/60 hover:border-ink/30']" :title="practiceMode ? 'Exit practice — back to timed exam' : 'Practice: instant feedback, no timer'">{{ practiceMode ? '✓ Practice' : 'Practice' }}</button>
+        <span
+          v-if="!practiceMode && (proctor.tabSwitches || proctor.fullscreenExits)"
+          class="hidden sm:inline-flex items-center gap-1 min-h-[40px] px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 font-mono text-[10px] font-bold text-amber-700"
+          :title="t('test.proctorHint')"
+        >👁 {{ proctor.tabSwitches }} · ⛶ {{ proctor.fullscreenExits }}</span>
         <div class="relative">
           <button v-if="!practiceMode" @click="showPresetMenu = !showPresetMenu" class="timer-display min-h-[40px] flex items-center gap-1.5 font-mono text-sm font-bold px-3.5 py-1.5 rounded-lg tabular-nums border" :class="timeLeft < 300 ? 'bg-redmargin/10 text-redmargin animate-pulse border-redmargin/20' : 'bg-paper text-ink/70 border-ink/10 hover:border-pen/40'">{{ fmt }} <span class="text-[10px] opacity-50">▼</span></button>
           <span v-else class="min-h-[40px] flex items-center font-mono text-xs font-bold px-3 py-1.5 rounded-lg bg-hlyellow/20 border border-hlyellow text-ink">No timer</span>
@@ -432,6 +503,11 @@ watch(timeLeft, (val) => {
       <div class="flex-1 lg:min-h-0 lg:overflow-hidden flex flex-col bg-white min-w-0 overflow-hidden">
         <div class="flex-1 lg:overflow-y-auto px-4 lg:px-6 md:px-10 py-5 md:py-6 min-w-0">
         <div v-if="q" class="q-sheet min-w-0 break-words">
+          <div v-if="resumeNotice" class="mb-3 flex items-center gap-2 rounded-xl border border-correct/30 bg-correct/[0.07] px-3.5 py-2.5 text-[13px] font-medium text-green-700">
+            <span class="shrink-0">↩</span>
+            <span class="min-w-0 break-words">{{ t('test.resumed') }}</span>
+            <button class="ml-auto shrink-0 text-green-700/60 hover:text-green-700" aria-label="Dismiss" @click="resumeNotice = false">✕</button>
+          </div>
           <div :class="['flex flex-wrap items-center gap-2 font-mono tracking-wider text-ink/50 uppercase break-words', metaFontClass]">
               <span>Q{{ q.number }} / {{ total }}</span><span class="text-ink/25">·</span>
               <span class="break-words">{{ q.type.toUpperCase() }}</span><span class="text-ink/25">·</span>
