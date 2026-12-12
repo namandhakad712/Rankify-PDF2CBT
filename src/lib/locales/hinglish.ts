@@ -627,7 +627,7 @@ const dict: Record<string, string> = {
     'extract.settings.found': 'Use ho raha hai',
     'extract.bankLink': 'Question bank',
     'extract.reviseLink': 'Mistake vault',
-    'promo.eyebrow': 'FREE JEE · NEET · BOARD PAPERS',
+    'promo.eyebrow': 'FREE JEE · NEET MOCKS',
     'promo.title': 'JEE ya NEET ki taiyari?',
     'promo.a': 'PDF scroll karne ki jagah asli NTA-CBT feel chahiye — timer, palette, mark-for-review?',
     'promo.b': 'Free previous-year papers, pehle se asli CBT test mein bade hue.',

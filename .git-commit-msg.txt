@@ -1,13 +1,11 @@
-feat: MinerU API tier first (agent fallback), 4 providers, responses API
+feat: one-shot extraction, no forced OCR, qzz.io popup on Extract
 
-- MinerU: token (env MINERU_API_KEY or per-user token in Extract) now uses the
-  API tier (/api/v4, vlm, 200 MB / 200 pages, zip result with full.md) and falls
-  back to the free agent tier (/api/v1/agent, 10 MB / 20 pages) when no token
-- server: minimal zip reader for full.md, mode-aware submit/status/inline
-- client: X-MinerU-Token header, 200-page batching for API tier, token UI
-- providers trimmed to vllm-sr/auto (1), agnes (2), groq (3), gemini (4);
-  NVIDIA/OpenRouter/OpenCode/Poolside/Atria removed from YAML and .env docs
-- custom providers: "openai-responses" now actually calls /responses
-- OCR detection: per-page analysis (mixed/garbled text layers), 20% weak-page
-  threshold instead of whole-document char count
-- remove stale Mistral/Gem comments and dead provider env docs
+- Large-context models (vLLM-SR / Gemini 1M) now take the whole paper in one
+  request when it fits ~75% of the window, else up to 24 pages per batch
+- Removed the "Force MinerU" checkbox; OCR now runs purely on per-page
+  auto-detection (language + API token controls stay)
+- Stale "use skill vision flow" error replaced with actionable copy
+- PromoPopup on /extract: purple/white sister-site styling (inline styles, not
+  the notebook theme), shows max twice per local day, rotating punchy lines,
+  UTM link to rankify.qzz.io
+- Home banner: JEE/NEET only ("FREE JEE · NEET MOCKS"), no board papers

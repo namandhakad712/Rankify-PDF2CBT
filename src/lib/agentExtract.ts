@@ -156,7 +156,7 @@ function getBatchConfig(entry: ProviderEntry, model: string): { batchSize: numbe
   // Batch is capped by OUTPUT first (out/700), so a 1M-context/32k-output model
   // still only gets 12 pages per request. Groq's 8K TPM free tier effectively
   // limits you to one small chunk at a time regardless of the 128K window.
-  if (ctx >= 800000) return { batchSize: Math.min(12, Math.floor(out / 700)), concurrency: 1, delay: 700 } // poolside 1M/32k → 12
+  if (ctx >= 800000) return { batchSize: Math.min(24, Math.floor(out / 700)), concurrency: 1, delay: 700 } // 1M context → up to 24 pages/batch
   if (ctx >= 200000) return { batchSize: Math.min(8, Math.floor(out / 900)), concurrency: 1, delay: 700 } // labs 256k/128k → 8
   if (ctx >= 80000) return { batchSize: Math.min(4, Math.floor(out / 800)), concurrency: 2, delay: 500 }
   return { batchSize: Math.min(2, Math.floor(out / 1000)) || 1, concurrency: 3, delay: 400 }
@@ -456,7 +456,7 @@ export async function runAgentExtract(opts: {
           failedPages.map((f) => `Page ${f.index + 1}: ${f.error}`).join("\n"),
       )
     }
-    throw new Error("Extraction finished but 0 questions found — scanned PDF? Use skill vision flow.")
+    throw new Error("Extraction finished but 0 questions found — is this actually a question paper? For scans, enable ORC below; otherwise use the Skill tab.")
   }
   if (failedPages.length) {
     // keep pipeline alive — user gets partial paper + can resume failed pages

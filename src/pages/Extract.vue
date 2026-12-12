@@ -17,6 +17,7 @@ import {
 } from "@/lib/providers"
 import { extractPdfPages } from "@/lib/pdf"
 import { needsOcr, ocrPdf, mineruToken, setMineruToken } from "@/lib/ocr"
+import PromoPopup from "@/components/PromoPopup.vue"
 import { runAgentExtract, type AgentProgress, type AgentJobState } from "@/lib/agentExtract"
 import PipelineFlow, { type PipeStage } from "@/components/PipelineFlow.vue"
 import { SKILL_URL, HAS_SKILL_SHARE, GEMINI_SKILLS_URL } from "@/config/links"
@@ -241,8 +242,8 @@ function wizardPick(lane: 'skill' | 'key' | 'scan') {
   dismissWizard()
   if (lane === 'skill') { activeTab.value = 'skill'; return }
   activeTab.value = 'agent'
-  if (lane === 'scan') forceOcr.value = true
-  else showSettings.value = true
+  
+  if (lane !== 'scan') showSettings.value = true
 }
 
 const activeProvider = computed(() => providerList.value.find((p) => p.id === activeProviderId.value))
@@ -386,7 +387,6 @@ const agentRunning = ref(false)
 const agentError = ref<string | null>(null)
 const agentProgress = ref<AgentProgress[]>([])
 const resumeAvailable = ref(false)
-const forceOcr = ref(false)
 const ocrLanguage = ref("en")
 const mineruKey = ref(mineruToken())
 function saveMineruKey() {
@@ -426,7 +426,7 @@ async function startAgent(resume = false) {
     const buf = await pdfFile.value.arrayBuffer()
     let pages = await extractPdfPages(buf)
     const pageCount = pages.length
-    if (forceOcr.value || needsOcr(pages)) {
+    if (needsOcr(pages)) {
       // text-to-text models can't read scans — MinerU first (free tier: ≤10 MB per file; 20-page tasks are batched)
       ocrUsed.value = true
       pipeStage.value = "ocr"
@@ -435,6 +435,7 @@ async function startAgent(resume = false) {
         signal: abortCtl.signal,
         pageCount,
         language: ocrLanguage.value,
+        premium: envStatus.value.MINERU_API_KEY === true || !!mineruToken(),
         onNote: (note) => { agentProgress.value = [{ index: 0, status: "running", note }] },
       })
       if (abortCtl.signal.aborted) throw new Error("cancelled")
@@ -661,6 +662,7 @@ void (async () => {
 <template>
   <div class="min-h-screen bg-paper text-ink font-sans pt-28 pb-16">
     <AppNav />
+    <PromoPopup />
     <div class="max-w-4xl mx-auto px-5">
       <button class="text-sm font-medium text-ink/50 hover:text-ink transition-colors" @click="router.push('/')">{{ t('extract.backHome') }}</button>
 
@@ -798,10 +800,6 @@ void (async () => {
             </label>
             <div v-if="pdfFile" class="text-sm text-correct font-medium mt-2">✓ {{ pdfFile.name }} — {{ (pdfFile.size/1024/1024).toFixed(2) }} MB</div>
             <p v-if="resumeAvailable && !agentRunning" class="mt-3 text-[13px] font-medium text-green-700">✓ {{ t('extract.agent.checkpointFound') }}</p>
-            <label class="mt-3 flex items-start gap-2 text-xs text-ink/60 cursor-pointer">
-              <input type="checkbox" v-model="forceOcr" class="accent-pen mt-0.5" />
-              <span>{{ t('extract.agent.ocrQ') }}<b>MinerU</b>{{ t('extract.agent.ocrNeeds') }}<b>{{ t('extract.agent.ocrDirect') }}</b></span>
-            </label>
             <div class="mt-2 px-3 py-2 rounded-lg bg-hlyellow/15 border border-hlyellow/30 text-[11px] text-ink/75 flex items-start gap-2">
               <span class="shrink-0 mt-0.5">⚠</span>
               <span>{{ t('extract.agent.ocrConsent') }}</span>

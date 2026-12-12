@@ -32,7 +32,6 @@ export function needsOcr(pages: string[]): boolean {
   return weak / pages.length >= 0.2
 }
 
-const AGENT_MAX_BYTES = 10 * 1024 * 1024
 const PREMIUM_MAX_BYTES = 200 * 1024 * 1024
 const AGENT_PAGES = 20
 const PREMIUM_PAGES = 200
@@ -136,8 +135,10 @@ export interface OcrOpts {
   signal?: AbortSignal
   /** MinerU language pack: "en" (default), "devanagari" (Hindi/marathi), … */
   language?: string
-  /** Known page count → ranges of 20 are submitted as separate tasks. */
+  /** Known page count → ranges of 20/200 are submitted as separate tasks. */
   pageCount?: number
+  /** Server reports MINERU_API_KEY (Vercel env) — API tier without a local token. */
+  premium?: boolean
 }
 
 async function runTask(
@@ -179,13 +180,12 @@ async function runTask(
 /** Parse a scanned/image PDF with MinerU; returns Markdown chunks. */
 export async function ocrPdf(file: File, opts: OcrOpts = {}): Promise<string[]> {
   if (!file) throw new Error("No PDF to parse")
-  const premium = !!mineruToken()
-  const maxBytes = premium ? PREMIUM_MAX_BYTES : AGENT_MAX_BYTES
+  const premium = !!opts.premium || !!mineruToken()
   const pagesPerTask = premium ? PREMIUM_PAGES : AGENT_PAGES
-  if (file.size > maxBytes) {
-    throw new Error(premium
-      ? "MinerU API accepts PDFs up to 200 MB. Split the paper."
-      : "MinerU's free tier accepts PDFs up to 10 MB. Add a MinerU token in Settings for 200 MB / 200 pages, or split the paper.")
+  // When the tier is unknown (server key may exist), still try: the proxy
+  // answers with a clear error if the free tier rejects the file.
+  if (premium && file.size > PREMIUM_MAX_BYTES) {
+    throw new Error("MinerU API accepts PDFs up to 200 MB. Split the paper.")
   }
   const language = opts.language || "en"
   const total = Math.max(1, opts.pageCount || 0)
