@@ -1,4 +1,4 @@
-import { openAICompatibleChat, type ProviderMessage } from "./types"
+import { openAICompatibleChat, openAIResponses, type ProviderMessage } from "./types"
 import YAML from "yaml"
 import providersYaml from "@/config/providers.yaml?raw"
 
@@ -284,5 +284,7 @@ export async function chat(entry: ProviderEntry, opts: ChatOpts): Promise<string
     const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; content?: string; output_text?: string }
     return j.content ?? j.output_text ?? j.choices?.[0]?.message?.content ?? ""
   }
+  // custom / BYOK providers: honour the selected response API
+  if (entry.response === "openai-responses") return openAIResponses(normalizeBaseUrl(entry.baseUrl), key, body)
   return openAICompatibleChat(normalizeBaseUrl(entry.baseUrl), key, body)
 }

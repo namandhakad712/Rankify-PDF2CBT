@@ -1,6 +1,6 @@
 // Public links used across the UI. Keep them here so a link change is one edit.
 
-/** Public Gemini skill/Gem short link (owner-managed redirect).
+/** Public skill short link (owner-managed redirect).
  *  The owner updates the destination from the dashboard — do not change the URL. */
 export const SKILL_SHARE_URL = "https://ishortn.ink/gemini-gem"
 

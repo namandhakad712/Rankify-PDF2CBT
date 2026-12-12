@@ -2,8 +2,8 @@
 // Text-layer PDFs are read locally by pdf.js; image-only PDFs are sent to
 // MinerU and come back as Markdown, which is then chunked for the extractor.
 //
-// Why MinerU: Mistral OCR ended its free tier (paid plan required in 2026),
-// MinerU's agent API needs no token and preserves formulas/tables.
+// Why MinerU: it is the only OCR that is free without a token AND keeps
+// formulas/tables — agent tier (20 pages) first, API tier with a token (200).
 // Agent tier: ≤10 MB per file, ≤20 pages per task → we batch page ranges so a
 // 60-page scan becomes three tasks instead of a hard failure.
 
@@ -21,13 +21,39 @@ export async function getPdfjs(): Promise<typeof import("pdfjs-dist")> {
 }
 
 export function needsOcr(pages: string[]): boolean {
-  const totalChars = pages.reduce((s, p) => s + p.replace(/\s/g, "").length, 0)
-  // ~40 meaningful chars per page is the floor for a real text layer
-  return totalChars < Math.max(120, pages.length * 40)
+  if (!pages.length) return true
+  // Per-page check: mixed PDFs (typed cover + scanned questions) and garbled
+  // text layers are common, so judge each page instead of the whole document.
+  const weak = pages.filter((p) => {
+    const t = p.replace(/\s/g, "")
+    const alnum = (t.match(/[\p{L}\p{N}]/gu) || []).length
+    return t.length < 40 || alnum / Math.max(1, t.length) < 0.5
+  }).length
+  return weak / pages.length >= 0.2
 }
 
-const MINERU_MAX_BYTES = 10 * 1024 * 1024
-const PAGES_PER_TASK = 20
+const AGENT_MAX_BYTES = 10 * 1024 * 1024
+const PREMIUM_MAX_BYTES = 200 * 1024 * 1024
+const AGENT_PAGES = 20
+const PREMIUM_PAGES = 200
+
+/** User-supplied MinerU token (API tier). Falls back to env key on the server. */
+export function mineruToken(): string {
+  try { return localStorage.getItem("rpdf2cbt-mineru-token") || "" } catch { return "" }
+}
+export function setMineruToken(token: string): void {
+  try {
+    const t = token.trim()
+    if (t) localStorage.setItem("rpdf2cbt-mineru-token", t)
+    else localStorage.removeItem("rpdf2cbt-mineru-token")
+  } catch {}
+}
+function mineruHeaders(): Record<string, string> {
+  const t = mineruToken()
+  const h: Record<string, string> = { "Content-Type": "application/json" }
+  if (t) h["X-MinerU-Token"] = t
+  return h
+}
 
 function friendlyMineruError(status: number, raw: string): string {
   if (status === 429) return "MinerU free tier is rate-limited right now (no key needed, per-IP limit). Wait a minute and retry, or use the Skill flow for this paper."
@@ -36,15 +62,15 @@ function friendlyMineruError(status: number, raw: string): string {
   return `MinerU failed (${status}): ${raw.slice(0, 240)}`
 }
 
-async function submitTask(file: File, language: string, pageRange?: string): Promise<{ taskId: string; uploadUrl: string }> {
+async function submitTask(file: File, language: string, pageRange?: string): Promise<{ taskId: string; uploadUrl: string; mode: string }> {
   const r = await fetch("/api/agent/ocr", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: mineruHeaders(),
     body: JSON.stringify({ step: "submit", name: file.name || "paper.pdf", language, pageRange }),
   })
   const text = await r.text()
   if (!r.ok) throw new Error(friendlyMineruError(r.status, text))
-  return JSON.parse(text) as { taskId: string; uploadUrl: string }
+  return JSON.parse(text) as { taskId: string; uploadUrl: string; mode: string }
 }
 
 function fileToBase64(file: File): Promise<string> {
@@ -72,7 +98,7 @@ async function uploadFile(file: File, uploadUrl: string, language: string, pageR
     const base64 = await fileToBase64(file)
     const r = await fetch("/api/agent/ocr", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: mineruHeaders(),
       body: JSON.stringify({ step: "inline", name: file.name || "paper.pdf", language, pageRange, base64 }),
     })
     if (!r.ok) {
@@ -122,7 +148,7 @@ async function runTask(
   opts: OcrOpts,
 ): Promise<string> {
   opts.onNote?.(`${label}Contacting MinerU…`)
-  const { taskId, uploadUrl } = await submitTask(file, language, pageRange)
+  const { taskId, uploadUrl, mode } = await submitTask(file, language, pageRange)
   opts.onNote?.(`${label}Uploading PDF…`)
   await uploadFile(file, uploadUrl, language, pageRange)
 
@@ -135,8 +161,8 @@ async function runTask(
     opts.onNote?.(`${label}MinerU is reading the pages… (${Math.round((Date.now() - started) / 1000)}s)`)
     const r = await fetch("/api/agent/ocr", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ step: "status", taskId }),
+      headers: mineruHeaders(),
+      body: JSON.stringify({ step: "status", taskId, mode }),
     })
     const text = await r.text()
     if (!r.ok) {
@@ -153,15 +179,20 @@ async function runTask(
 /** Parse a scanned/image PDF with MinerU; returns Markdown chunks. */
 export async function ocrPdf(file: File, opts: OcrOpts = {}): Promise<string[]> {
   if (!file) throw new Error("No PDF to parse")
-  if (file.size > MINERU_MAX_BYTES) {
-    throw new Error("MinerU accepts PDFs up to 10 MB. Split the paper, or use the Skill flow (Gemini handles bigger uploads on paid plans).")
+  const premium = !!mineruToken()
+  const maxBytes = premium ? PREMIUM_MAX_BYTES : AGENT_MAX_BYTES
+  const pagesPerTask = premium ? PREMIUM_PAGES : AGENT_PAGES
+  if (file.size > maxBytes) {
+    throw new Error(premium
+      ? "MinerU API accepts PDFs up to 200 MB. Split the paper."
+      : "MinerU's free tier accepts PDFs up to 10 MB. Add a MinerU token in Settings for 200 MB / 200 pages, or split the paper.")
   }
   const language = opts.language || "en"
   const total = Math.max(1, opts.pageCount || 0)
   const ranges: (string | undefined)[] = []
-  if (total > PAGES_PER_TASK) {
-    for (let start = 1; start <= total; start += PAGES_PER_TASK) {
-      ranges.push(`${start}-${Math.min(start + PAGES_PER_TASK - 1, total)}`)
+  if (total > pagesPerTask) {
+    for (let start = 1; start <= total; start += pagesPerTask) {
+      ranges.push(`${start}-${Math.min(start + pagesPerTask - 1, total)}`)
     }
   } else {
     ranges.push(undefined)

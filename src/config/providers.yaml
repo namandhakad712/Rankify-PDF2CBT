@@ -10,38 +10,21 @@
 #                 /chat/completions — the SDK/proxy appends it)
 #   response      "openai-completions" | "openai-responses"
 #   envKey        Vercel env variable name holding the SECRET key (server only).
-#                 Blank client key + envKey set → request routes via /api/agent/chat.
 #   docsUrl       provider docs link (shown in Settings)
 #   jsonMode      false → do NOT send response_format (provider untested for it)
 #   tokenParam    optional override of the max-token field name
-#                 (Groq's gpt-oss needs "max_completion_tokens", default 1024!)
 #   contextWindow provider-level FALLBACK context window (tokens)
 #   maxTokens     provider-level FALLBACK max output tokens
 #   models        list in PRIORITY order — first entry is the default pick.
 #
-# CONTEXT WINDOW & MAX TOKENS ARE PER MODEL.
-# A plain string model inherits the provider fallbacks. For exact control,
-# write the model as a map instead:
+# Users can add their own private providers in-browser (Extract → Settings).
+# Presets also accept a user key ("Use my key"): it stays in this browser.
 #
-#   models:
-#     - llama-3.3-70b-versatile              # inherits fallbacks
-#     - id: openai/gpt-oss-120b
-#       contextWindow: 131072
-#       maxTokens: 65536
-#
-# MODELS within a provider: TOP-TO-BOTTOM list order.
-#   1st model  → default model of that provider
-#   next model → next fallback (same provider)
-#
-# Users can additionally add their own private providers from the browser
-# (Extract → AI Agent → Settings) — those live only in their localStorage.
-# Presets can also take a user key ("Use my key" in Settings): the key stays
-# in this browser and requests go straight to the provider.
-#
-# VERIFIED 2026-12-12 against each provider's live /v1/models + docs.
-# Free tiers change fast — check docsUrl before blaming the app.
+# VERIFIED 2026-12-12. Four providers on purpose — fewer moving parts, all
+# with real free tiers. Free keys are per-user; set env vars only if you want
+# to pay the quota for everyone.
 
-version: 3
+version: 4
 
 providers:
   - id: vllm_sr
@@ -51,105 +34,21 @@ providers:
     response: openai-completions
     envKey: VLLM_SR_API_KEY
     docsUrl: https://app.vllm-sr.ai/docs
-    # Free key (one click, sk-vsr-…), 1M context / 32k output, routes each
-    # request to a frontier model of its pool. Free tier is for research &
-    # evaluation only, and every request is logged / used for training —
-    # never send student PII. 429s carry Retry-After.
+    # Free key, 1M context / 32k output, routes to a frontier-model pool.
+    # Research/eval only and requests are logged → never send student PII.
     models:
       - id: vllm-sr/auto
         contextWindow: 1048576
         maxTokens: 32000
 
-  - id: gemini
-    name: Google Gemini
-    priority: 2
-    endpoint: https://generativelanguage.googleapis.com/v1beta/openai
-    response: openai-completions
-    envKey: GEMINI_API_KEY
-    docsUrl: https://ai.google.dev/gemini-api/docs/openai
-    # Free API key from aistudio.google.com — no card. Free prompts may be
-    # used by Google for training; paid key for anything sensitive.
-    models:
-      - id: gemini-3.8-flash
-        contextWindow: 1048576
-        maxTokens: 65536
-      - id: gemini-3.5-flash-lite
-        contextWindow: 1048576
-        maxTokens: 65536
-
-  - id: nvidia
-    name: NVIDIA NIM
-    priority: 3
-    endpoint: https://integrate.api.nvidia.com/v1
-    response: openai-completions
-    envKey: NVIDIA_API_KEY
-    docsUrl: https://build.nvidia.com/explore
-    # 40 RPM / 10,000 RPD free with phone verification. Inputs may be recorded
-    # by NVIDIA — never send student PII.
-    contextWindow: 131072
-    maxTokens: 16384
-    models:
-      - id: z-ai/glm-5.3-flash
-        contextWindow: 1000000
-        maxTokens: 32768
-      - id: nvidia/nemotron-3.5-lightning-30b-a3b
-        contextWindow: 262144
-        maxTokens: 32768
-      - id: minimaxai/minimax-m3.1-flash
-        contextWindow: 1048576
-        maxTokens: 32768
-
-  - id: openrouter
-    name: OpenRouter
-    priority: 4
-    endpoint: https://openrouter.ai/api/v1
-    response: openai-completions
-    envKey: OPENROUTER_API_KEY
-    docsUrl: https://openrouter.ai/docs
-    # Free models: 20 RPM / 50 RPD (1,000 RPD after a one-time $10 top-up).
-    contextWindow: 131072
-    maxTokens: 16384
-    models:
-      - id: google/gemma-4-31b-it:free
-        contextWindow: 262144
-        maxTokens: 32768
-      - id: nvidia/nemotron-3.5-super-vl:free
-        contextWindow: 1000000
-        maxTokens: 131072
-      - id: meta/muse-ember-1.1:free
-        contextWindow: 1048576
-        maxTokens: 32768
-
-  - id: groq
-    name: Groq
-    priority: 5
-    endpoint: https://api.groq.com/openai/v1
-    response: openai-completions
-    envKey: GROQ_API_KEY
-    docsUrl: https://console.groq.com/docs/models
-    # Free tier: 30 RPM / 1,000 RPD but only 8K TPM / 200K TPD — roughly
-    # 20-25 page-chunk calls per day. Strict json_schema support.
-    tokenParam: max_completion_tokens
-    models:
-      - id: openai/gpt-oss-120b
-        contextWindow: 131072
-        maxTokens: 65536
-      - id: openai/gpt-oss-20b
-        contextWindow: 131072
-        maxTokens: 65536
-      - id: qwen/qwen3.8-27b
-        contextWindow: 131072
-        maxTokens: 16384
-
   - id: agnes
     name: Agnes AI
-    priority: 6
+    priority: 2
     endpoint: https://apihub.agnes-ai.com/v1
     response: openai-completions
     envKey: AGNES_API_KEY
     docsUrl: https://wiki.agnes-ai.com/en/docs/agnes-30-flash
-    # Trial pricing ($0) on agnes-3.0-flash; quota not documented.
-    # response_format is NOT documented for this provider → jsonMode off.
+    # Trial pricing ($0) on agnes-3.0-flash; response_format not documented.
     jsonMode: false
     contextWindow: 524288
     maxTokens: 65536
@@ -158,59 +57,35 @@ providers:
         contextWindow: 524288
         maxTokens: 65536
 
-  - id: opencode_zen
-    name: OpenCode Zen
-    priority: 7
-    endpoint: https://opencode.ai/zen/v1
+  - id: groq
+    name: Groq
+    priority: 3
+    endpoint: https://api.groq.com/openai/v1
     response: openai-completions
-    envKey: OPENCODE_API_KEY
-    docsUrl: https://open-code.ai/en/docs/zen
-    # Free models exist but the daily cap is unpublished (~50/day estimate).
-    contextWindow: 200000
-    maxTokens: 32000
+    envKey: GROQ_API_KEY
+    docsUrl: https://console.groq.com/docs/models
+    # 30 RPM / 1,000 RPD but only 8K TPM → ~20 chunk calls/day.
+    tokenParam: max_completion_tokens
     models:
-      - id: big-pickle
-        contextWindow: 200000
-        maxTokens: 32000
-      - id: nemotron-3.5-lightning-free
-        contextWindow: 262144
-        maxTokens: 32768
-      - id: deepseek-v4.1-flash-free
-        contextWindow: 200000
-        maxTokens: 32000
+      - id: openai/gpt-oss-120b
+        contextWindow: 131072
+        maxTokens: 65536
+      - id: openai/gpt-oss-20b
+        contextWindow: 131072
+        maxTokens: 65536
 
-  - id: poolside
-    name: Poolside AI
-    priority: 8
-    endpoint: https://inference.poolside.ai/v1
+  - id: gemini
+    name: Google Gemini
+    priority: 4
+    endpoint: https://generativelanguage.googleapis.com/v1beta/openai
     response: openai-completions
-    envKey: POOLSIDE_API_KEY
-    docsUrl: https://docs.poolside.ai/api/overview
-    # Coding models marked is_free, 262k ctx / 32k out. JSON mode undocumented,
-    # thinking is on by default → jsonMode off.
-    jsonMode: false
-    contextWindow: 262144
-    maxTokens: 32768
+    envKey: GEMINI_API_KEY
+    docsUrl: https://ai.google.dev/gemini-api/docs/openai
+    # Free API key, 1M context. Free-tier prompts may be used for training.
     models:
-      - id: poolside/laguna-s-2.1
-        contextWindow: 262144
-        maxTokens: 32768
-      - id: poolside/laguna-xs-2.1
-        contextWindow: 262144
-        maxTokens: 32768
-
-  - id: atria_internlm
-    name: InternLM / Atria
-    priority: 9
-    endpoint: https://discovery-api.intern-ai.org.cn/v1
-    response: openai-completions
-    envKey: ATRIA_API_KEY
-    docsUrl: https://github.com/atria-asi/Atria-Dawn-Preview
-    # China-hosted, no documented free tier, last priority on purpose.
-    # (api.atria-asi.ai is 503 — this is the live OpenAI-compatible host.)
-    contextWindow: 512000
-    maxTokens: 65536
-    models:
-      - id: Atria-Dawn
-        contextWindow: 512000
+      - id: gemini-3.8-flash
+        contextWindow: 1048576
+        maxTokens: 65536
+      - id: gemini-3.5-flash-lite
+        contextWindow: 1048576
         maxTokens: 65536

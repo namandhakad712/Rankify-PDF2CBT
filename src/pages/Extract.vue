@@ -16,7 +16,7 @@ import {
   type ProviderEntry,
 } from "@/lib/providers"
 import { extractPdfPages } from "@/lib/pdf"
-import { needsOcr, ocrPdf } from "@/lib/ocr"
+import { needsOcr, ocrPdf, mineruToken, setMineruToken } from "@/lib/ocr"
 import { runAgentExtract, type AgentProgress, type AgentJobState } from "@/lib/agentExtract"
 import PipelineFlow, { type PipeStage } from "@/components/PipelineFlow.vue"
 import { SKILL_URL, HAS_SKILL_SHARE, GEMINI_SKILLS_URL } from "@/config/links"
@@ -177,7 +177,7 @@ async function handleUrlFetch() {
 
 /* ── Provider manager — the harness window ── */
 /* Rate-limit notes live in i18n under extract.limits.* */
-const PROVIDERS_WITH_LIMITS = ["vllm_sr", "gemini", "nvidia", "openrouter", "groq"]
+const PROVIDERS_WITH_LIMITS = ["vllm_sr", "agnes", "groq", "gemini"]
 
 const providerList = ref<ProviderEntry[]>([])
 const activeProviderId = ref("")
@@ -388,6 +388,11 @@ const agentProgress = ref<AgentProgress[]>([])
 const resumeAvailable = ref(false)
 const forceOcr = ref(false)
 const ocrLanguage = ref("en")
+const mineruKey = ref(mineruToken())
+function saveMineruKey() {
+  setMineruToken(mineruKey.value)
+  mineruKey.value = mineruToken()
+}
 const ocrUsed = ref(false)
 const pipeStage = ref<PipeStage>("idle")
 const resultInfo = ref<{ questions: number; pages: number; provider: string; model: string; ocr: boolean } | null>(null)
@@ -810,6 +815,12 @@ void (async () => {
                 <option value="latin">Latin scripts</option>
               </select>
               <span class="text-ink/40">{{ t('extract.agent.ocrLangHint') }}</span>
+            </div>
+            <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink/55">
+              <span class="font-mono text-[10px] uppercase tracking-wider text-ink/40">MinerU API</span>
+              <input v-model="mineruKey" type="password" autocomplete="off" placeholder="token (optional · 200 MB / 200 pages)" class="flex-1 min-w-[12rem] border border-ink/15 rounded-lg px-2 py-1 bg-white font-mono text-[11px] focus:outline-none focus:ring-1 focus:ring-pen/40" />
+              <button class="px-2.5 py-1 rounded-lg bg-pen text-white text-[10px] font-bold" @click="saveMineruKey">Save</button>
+              <span class="text-ink/40">no token → free tier (10 MB / 20 pages)</span>
             </div>
           </div>
 

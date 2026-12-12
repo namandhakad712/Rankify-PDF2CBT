@@ -3,6 +3,7 @@
 // shim (vite.config.ts). Pure Node logic, no framework types.
 import fs from "node:fs"
 import path from "node:path"
+import zlib from "node:zlib"
 import YAML from "yaml"
 import OpenAI from "openai"
 
@@ -179,6 +180,58 @@ export async function handleChat(opts: {
 // `step=inline` exists as a fallback for tiny PDFs when the direct PUT is
 // blocked by CORS: the file travels base64 through the function (<3.5 MB).
 const MINERU_AGENT = "https://mineru.net/api/v1/agent"
+const MINERU_API = "https://mineru.net/api/v4"
+
+/** Minimal zip reader for MinerU's premium result (full.md lives inside). */
+function unzipEntry(buf: Buffer, match: (name: string) => boolean): string {
+  for (let i = buf.length - 22; i >= 0; i--) {
+    if (buf.readUInt32LE(i) !== 0x06054b50) continue
+    const cdOffset = buf.readUInt32LE(i + 16)
+    let p = cdOffset
+    while (p + 46 <= buf.length && buf.readUInt32LE(p) === 0x02014b50) {
+      const method = buf.readUInt16LE(p + 10)
+      const csize = buf.readUInt32LE(p + 20)
+      const nlen = buf.readUInt16LE(p + 28)
+      const elen = buf.readUInt16LE(p + 30)
+      const clen = buf.readUInt16LE(p + 32)
+      const lho = buf.readUInt32LE(p + 42)
+      const name = buf.subarray(p + 46, p + 46 + nlen).toString("utf8")
+      if (match(name)) {
+        const lnlen = buf.readUInt16LE(lho + 26)
+        const lelen = buf.readUInt16LE(lho + 28)
+        const start = lho + 30 + lnlen + lelen
+        const data = buf.subarray(start, start + csize)
+        return (method === 0 ? data : zlib.inflateRawSync(data)).toString("utf8")
+      }
+      p += 46 + nlen + elen + clen
+    }
+  }
+  return ""
+}
+
+function mineruToken(opts: { token?: string; authHeader?: string }): string {
+  const h = (opts.authHeader || "").trim()
+  if (h.startsWith("Bearer ")) return h.slice(7).trim()
+  if (opts.token) return opts.token.trim()
+  return getEnv("MINERU_API_KEY")
+}
+
+/** Premium API: 200 MB / 200 pages, vlm pipeline, zip result with full.md. */
+async function mineruPremiumSubmit(name: string, token: string, language: string, pageRange?: string) {
+  const file: Record<string, unknown> = { name, is_ocr: true }
+  if (pageRange) file.page_ranges = pageRange
+  const { status, json } = await mineruJson(`${MINERU_API}/file-urls/batch`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ files: [file], model_version: "vlm", language, enable_formula: true, enable_table: true }),
+  })
+  const data = (json.data || {}) as { batch_id?: string; file_urls?: string[] }
+  if (status !== 200 || !data.batch_id || !data.file_urls?.[0]) {
+    const msg = String(json.msg || json.code || "unknown")
+    throw new Error(`MinerU API submit failed (${status}): ${msg}`)
+  }
+  return { taskId: data.batch_id, uploadUrl: data.file_urls[0] }
+}
 
 async function mineruJson(url: string, init: RequestInit): Promise<{ status: number; json: Record<string, unknown> }> {
   const r = await fetch(url, init)
@@ -209,34 +262,59 @@ async function mineruSubmit(fileName: string, language = "en", pageRange?: strin
   return { taskId: data.task_id, uploadUrl: data.file_url }
 }
 
-export async function handleOcrSubmit(opts: { name?: string; language?: string; pageRange?: string }): Promise<{ status: number; json: unknown }> {
+export async function handleOcrSubmit(opts: { name?: string; language?: string; pageRange?: string; token?: string; authHeader?: string }): Promise<{ status: number; json: unknown }> {
+  const token = mineruToken(opts)
   try {
+    if (token) {
+      const { taskId, uploadUrl } = await mineruPremiumSubmit(opts.name || "paper.pdf", token, opts.language || "en", opts.pageRange)
+      return jsonOut(200, { taskId, uploadUrl, mode: "premium" as const })
+    }
     const { taskId, uploadUrl } = await mineruSubmit(opts.name || "paper.pdf", opts.language || "en", opts.pageRange)
-    return jsonOut(200, { taskId, uploadUrl })
+    return jsonOut(200, { taskId, uploadUrl, mode: "agent" as const })
   } catch (e) {
     return jsonOut(502, { error: e instanceof Error ? e.message : String(e) })
   }
 }
 
-export async function handleOcrInline(opts: { name?: string; base64?: string; language?: string; pageRange?: string }): Promise<{ status: number; json: unknown }> {
+export async function handleOcrInline(opts: { name?: string; base64?: string; language?: string; pageRange?: string; token?: string; authHeader?: string }): Promise<{ status: number; json: unknown }> {
   const b64 = String(opts.base64 || "")
   if (!b64) return jsonOut(400, { error: "base64 file required" })
   const bytes = Buffer.from(b64, "base64")
-  if (bytes.byteLength > 10 * 1024 * 1024) return jsonOut(413, { error: "MinerU accepts ≤10 MB — compress or split the PDF" })
+  const token = mineruToken(opts)
+  if (!token && bytes.byteLength > 10 * 1024 * 1024) return jsonOut(413, { error: "MinerU agent tier accepts ≤10 MB — add a MinerU token or split the PDF" })
   try {
-    const { taskId, uploadUrl } = await mineruSubmit(opts.name || "paper.pdf", opts.language || "en", opts.pageRange)
+    const { taskId, uploadUrl } = token
+      ? await mineruPremiumSubmit(opts.name || "paper.pdf", token, opts.language || "en", opts.pageRange)
+      : await mineruSubmit(opts.name || "paper.pdf", opts.language || "en", opts.pageRange)
     const put = await fetch(uploadUrl, { method: "PUT", body: bytes })
     if (!put.ok) return jsonOut(502, { error: `MinerU upload failed (${put.status})` })
-    return jsonOut(200, { taskId })
+    return jsonOut(200, { taskId, mode: token ? "premium" : "agent" })
   } catch (e) {
     return jsonOut(502, { error: e instanceof Error ? e.message : String(e) })
   }
 }
 
-export async function handleOcrStatus(opts: { taskId?: string }): Promise<{ status: number; json: unknown }> {
+export async function handleOcrStatus(opts: { taskId?: string; mode?: string; token?: string; authHeader?: string }): Promise<{ status: number; json: unknown }> {
   const taskId = String(opts.taskId || "").trim()
   if (!taskId) return jsonOut(400, { error: "taskId required" })
   try {
+    if (opts.mode === "premium") {
+      const token = mineruToken(opts)
+      if (!token) return jsonOut(401, { error: "MinerU token required for premium tasks" })
+      const { status, json } = await mineruJson(`${MINERU_API}/extract-results/batch/${encodeURIComponent(taskId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (status !== 200) return jsonOut(502, { error: `MinerU status failed (${status})` })
+      const data = (json.data || {}) as { extract_result?: { state?: string; full_zip_url?: string; err_msg?: string }[] }
+      const item = data.extract_result?.[0]
+      if (!item) return jsonOut(200, { state: "pending" })
+      if (item.state === "failed") return jsonOut(200, { state: "failed", error: item.err_msg || "MinerU parse failed" })
+      if (item.state !== "done" || !item.full_zip_url) return jsonOut(200, { state: item.state || "pending" })
+      const zip = Buffer.from(await (await fetch(item.full_zip_url)).arrayBuffer())
+      const md = unzipEntry(zip, (n) => n.endsWith("full.md"))
+      if (!md) return jsonOut(502, { error: "MinerU zip had no full.md" })
+      return jsonOut(200, { state: "done", markdown: md })
+    }
     const { status, json } = await mineruJson(`${MINERU_AGENT}/parse/${encodeURIComponent(taskId)}`, { method: "GET" })
     const data = (json.data || {}) as { state?: string; markdown_url?: string; err_msg?: string }
     if (status !== 200) return jsonOut(502, { error: `MinerU status failed (${status})` })
@@ -245,8 +323,7 @@ export async function handleOcrStatus(opts: { taskId?: string }): Promise<{ stat
     // Pull the Markdown here: the CDN link is not guaranteed to allow browser CORS.
     const md = await fetch(data.markdown_url)
     if (!md.ok) return jsonOut(502, { error: `MinerU markdown download failed (${md.status})` })
-    const text = await md.text()
-    return jsonOut(200, { state: "done", markdown: text })
+    return jsonOut(200, { state: "done", markdown: await md.text() })
   } catch (e) {
     return jsonOut(502, { error: e instanceof Error ? e.message : String(e) })
   }

@@ -439,8 +439,8 @@ graph LR
 |-----|------|-----|
 | `VLLM_SR_API_KEY` | vLLM-SR: 1M context, frontier-model router (`vllm-sr/auto`) | Vercel → Settings → Env Vars → Production+Preview |
 | `GEMINI_API_KEY` | Free Gemini API for the AI Agent (best free context) | Same |
-| `GROQ_API_KEY` / `NVIDIA_API_KEY` / `OPENROUTER_API_KEY` / `AGNES_API_KEY` / `OPENCODE_API_KEY` / `POOLSIDE_API_KEY` / `ATRIA_API_KEY` | Other presets | Same — or the user pastes their own key in Settings (localStorage) |
-| `MINERU_API_KEY` | Only if you move to MinerU's paid 200 MB / 200-page tier | Empty today: the free agent tier needs no key |
+| `GROQ_API_KEY` / `AGNES_API_KEY` | Other presets | Same — or the user pastes their own key in Settings (localStorage) |
+| `MINERU_API_KEY` | MinerU API tier: 200 MB / 200 pages, vlm pipeline | Empty = free agent tier (10 MB / 20 pages, auto-batched) |
 | _(none)_ | Skill paste + MinerU OCR | Nothing needed |
 
 Headers: `Cache-Control immutable` for `/assets/*` and `X-Content-Type-Options` + `Referrer-Policy` (see `vercel.json`). Functions: `chat` 30s, `ocr` 30s, `health`/`status` 10s. SPA rewrites `/((?!api/).*) → /index.html`. PWA `vite-plugin-pwa` `registerType: autoUpdate`.

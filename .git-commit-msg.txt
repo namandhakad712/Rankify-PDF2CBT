@@ -1,15 +1,13 @@
-feat: complete answer inputs, MinerU page batching, free-tier budget, promo
+feat: MinerU API tier first (agent fallback), 4 providers, responses API
 
-- vLLM-SR preset: keep only vllm-sr/auto (router picks the model)
-- CBT: fill-blank text field + essay textarea (these types previously rendered
-  no input); both persisted with the attempt; NAT now marks answered on keypress
-- MinerU: page_range passthrough + automatic 20-page task batching (60-page
-  scans no longer fail), OCR language selector (en/devanagari/ch/latin),
-  slower poll backoff to cut function invocations
-- Vercel budget: CDN s-maxage on status/health, client env-status cache (1 h)
-- Skill/AGENT.md: "Reading OCR / Markdown input" guidance for MinerU text
-- Home: dismissible rankify.qzz.io promo banner (UTM, rotating JEE/NEET copy,
-  reduced-motion aware)
-- Getting Started: pro tips for resume, mistake vault, question bank
-- i18n: parity restored, new promo/essay/OCR-language/tip strings in en/hi/hinglish
-- README: CBT input matrix + Vercel Hobby budget table; AUDIT round 4
+- MinerU: token (env MINERU_API_KEY or per-user token in Extract) now uses the
+  API tier (/api/v4, vlm, 200 MB / 200 pages, zip result with full.md) and falls
+  back to the free agent tier (/api/v1/agent, 10 MB / 20 pages) when no token
+- server: minimal zip reader for full.md, mode-aware submit/status/inline
+- client: X-MinerU-Token header, 200-page batching for API tier, token UI
+- providers trimmed to vllm-sr/auto (1), agnes (2), groq (3), gemini (4);
+  NVIDIA/OpenRouter/OpenCode/Poolside/Atria removed from YAML and .env docs
+- custom providers: "openai-responses" now actually calls /responses
+- OCR detection: per-page analysis (mixed/garbled text layers), 20% weak-page
+  threshold instead of whole-document char count
+- remove stale Mistral/Gem comments and dead provider env docs

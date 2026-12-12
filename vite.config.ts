@@ -26,12 +26,16 @@ function vercelApiDev() {
             const parsed = JSON.parse(body.toString('utf8') || '{}')
             send(await core.handleChat({ ...parsed, authHeader: (req.headers.authorization as string) || '' }))
           } else if (req.url.startsWith('/api/agent/ocr')) {
-            const parsed = JSON.parse(body.toString('utf8') || '{}') as { step?: string; taskId?: string; name?: string; base64?: string; language?: string; pageRange?: string }
+            const parsed = JSON.parse(body.toString('utf8') || '{}') as { step?: string; taskId?: string; name?: string; base64?: string; language?: string; pageRange?: string; mode?: string }
+            const auth = {
+              token: (req.headers['x-mineru-token'] as string) || '',
+              authHeader: (req.headers.authorization as string) || '',
+            }
             send(parsed.step === 'status'
-              ? await core.handleOcrStatus({ taskId: parsed.taskId })
+              ? await core.handleOcrStatus({ taskId: parsed.taskId, mode: parsed.mode, ...auth })
               : parsed.step === 'inline'
-                ? await core.handleOcrInline(parsed)
-                : await core.handleOcrSubmit(parsed))
+                ? await core.handleOcrInline({ ...parsed, ...auth })
+                : await core.handleOcrSubmit({ ...parsed, ...auth }))
           } else if (req.url.startsWith('/api/agent/health')) {
             send(await core.handleHealth())
           } else if (req.url.startsWith('/api/agent/status')) {
