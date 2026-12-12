@@ -2,9 +2,6 @@
 import AppNav from '@/components/AppNav.vue'
 import { ref, onMounted, computed, nextTick } from "vue"
 import { useRouter } from "vue-router"
-import gsap from "gsap"
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
-gsap.registerPlugin(ScrollTrigger)
 import katex from "katex"
 import { t } from "@/lib/i18n"
 const router = useRouter()
@@ -18,6 +15,13 @@ onMounted(async () => {
   if (raw) { try { result.value = JSON.parse(raw) } catch {} }
   if (!result.value) return
   await nextTick()
+  // GSAP only on the results screen, loaded after paint (marketing pages keep
+  // their own copy; the extract→test flow never pays for it).
+  const [{ default: gsap }, { ScrollTrigger }] = await Promise.all([
+    import("gsap"),
+    import("gsap/ScrollTrigger"),
+  ])
+  gsap.registerPlugin(ScrollTrigger)
   gsap.from(".res-hero", { y: 40, opacity: 0, duration: 0.9, ease: "power4.out" })
   gsap.from(".stat-card", { y: 50, opacity: 0, duration: 0.7, stagger: 0.1, delay: 0.15, ease: "power3.out" })
   const s = stats.value!

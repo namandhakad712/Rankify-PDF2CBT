@@ -22,6 +22,12 @@ export interface Result {
   breakdown: { subject: string | null; total: number; correct: number }[]
   createdAt: number
   paper: UniversalPaper
+  // Saved with the attempt so old reports can be rebuilt (they used to be lost)
+  answers?: Record<string, string | string[]>
+  status?: Record<string, string>
+  timeSpent?: Record<string, number>
+  bookmarks?: Record<string, boolean>
+  timeLeft?: number
 }
 
 export interface Settings {

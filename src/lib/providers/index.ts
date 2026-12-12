@@ -9,6 +9,8 @@ import providersYaml from "@/config/providers.yaml?raw"
 //
 // Secret keys NEVER live in the client for presets: requests route through
 // /api/agent/chat which reads process.env[envKey] (Vercel env vars).
+// Users may still attach their OWN key to a preset ("Use my key"): that key
+// stays in this browser and requests go straight to the provider.
 
 export type { ProviderMessage }
 
@@ -18,8 +20,10 @@ export interface ProviderEntry {
   priority?: number // provider-level — 1 = default, then fallback order
   baseUrl: string
   response?: "openai-completions" | "openai-responses" | string
-  apiKey?: string // local providers only; presets use envKey via proxy
+  apiKey?: string // local providers + user key attached to a preset
   envKey?: string // presets: Vercel env var name
+  jsonMode?: boolean // false → provider does not get response_format
+  tokenParam?: string // e.g. "max_completion_tokens" for Groq gpt-oss
   contextWindow?: number // FALLBACK context window (tokens) when a model has no override
   maxTokens?: number // FALLBACK max output tokens when a model has no override
   models: string[]
@@ -47,14 +51,23 @@ export interface ChatOpts {
 }
 
 const LS_KEY = "rpdf2cbt-custom-providers-v2"
+const LS_PRESET_KEYS = "rpdf2cbt-preset-keys-v1"
 
 interface YamlFile {
   version: number
   providers: {
     id: string; name: string; endpoint: string; response?: string; priority?: number
-    envKey?: string; docsUrl?: string; contextWindow?: number; maxTokens?: number
+    envKey?: string; docsUrl?: string; jsonMode?: boolean; tokenParam?: string
+    contextWindow?: number; maxTokens?: number
     models?: (string | { id: string; contextWindow?: number; maxTokens?: number })[]
   }[]
+}
+
+/** Canonical base URL: no trailing slash, no trailing /chat/completions. */
+export function normalizeBaseUrl(raw: string): string {
+  let u = raw.trim().replace(/\/+$/, "")
+  u = u.replace(/\/chat\/completions$/i, "")
+  return u
 }
 
 function parsePresets(): ProviderEntry[] {
@@ -74,10 +87,12 @@ function parsePresets(): ProviderEntry[] {
         id: p.id,
         name: p.name,
         priority: p.priority ?? 999, // explicit provider priority — 1 = default
-        baseUrl: p.endpoint.replace(/\/+$/, ""),
+        baseUrl: normalizeBaseUrl(p.endpoint),
         response: p.response || "openai-completions",
         envKey: p.envKey || "",
         docsUrl: p.docsUrl,
+        jsonMode: p.jsonMode !== false,
+        tokenParam: p.tokenParam,
         contextWindow: p.contextWindow,
         maxTokens: p.maxTokens,
         models, // top-to-bottom = default → fallbacks within provider
@@ -95,10 +110,11 @@ function parsePresets(): ProviderEntry[] {
 
 export const PRESET_PROVIDERS: ProviderEntry[] = parsePresets()
 
-export function normalizeBaseUrl(raw: string): string {
-  let u = raw.trim().replace(/\/+$/, "")
-  u = u.replace(/\/chat\/completions$/, "")
-  return u
+function readPresetKeys(): Record<string, string> {
+  try {
+    const j = JSON.parse(localStorage.getItem(LS_PRESET_KEYS) || "{}") as Record<string, string>
+    return j && typeof j === "object" ? j : {}
+  } catch { return {} }
 }
 
 export function loadProviders(): ProviderEntry[] {
@@ -107,15 +123,33 @@ export function loadProviders(): ProviderEntry[] {
     local = JSON.parse(localStorage.getItem(LS_KEY) || "[]") as ProviderEntry[]
     if (!Array.isArray(local)) local = []
   } catch { local = [] }
-  return [...PRESET_PROVIDERS, ...local]
+  const presetKeys = readPresetKeys()
+  const presets = PRESET_PROVIDERS.map((p) => {
+    const k = (presetKeys[p.id] || "").trim()
+    return k ? { ...p, apiKey: k } : { ...p }
+  })
+  return [...presets, ...local]
 }
 
 function persistLocal(list: ProviderEntry[]): void {
   localStorage.setItem(LS_KEY, JSON.stringify(list.filter((p) => !p.isPreset)))
 }
 
+/** Attach / replace the user's own key on a preset (localStorage, this browser only). */
+export function setPresetKey(id: string, key: string): void {
+  const all = readPresetKeys()
+  const k = key.trim()
+  if (k) all[id] = k
+  else delete all[id]
+  localStorage.setItem(LS_PRESET_KEYS, JSON.stringify(all))
+}
+
 export function upsertProvider(entry: ProviderEntry): void {
-  if (entry.isPreset) return // presets are read-only, controlled by YAML
+  if (entry.isPreset) {
+    // Presets are read-only except for the user's optional local key
+    setPresetKey(entry.id, entry.apiKey || "")
+    return
+  }
   const list = loadProviders().filter((p) => !p.isPreset)
   const i = list.findIndex((p) => p.id === entry.id)
   if (i >= 0) list[i] = entry
@@ -124,6 +158,8 @@ export function upsertProvider(entry: ProviderEntry): void {
 }
 
 export function deleteProvider(id: string): void {
+  const preset = PRESET_PROVIDERS.some((p) => p.id === id)
+  if (preset) { setPresetKey(id, ""); return }
   persistLocal(loadProviders().filter((p) => !p.isPreset && p.id !== id))
 }
 
@@ -155,8 +191,8 @@ export async function fetchEnvStatus(): Promise<Record<string, boolean>> {
 }
 
 const HEALTH_CACHE_KEY = "rpdf2cbt-health-cache"
-const HEALTH_TTL = 24 * 60 * 60 * 1000 // once a day, as you said
-/** Real health — cached 24h, with retries: fail → retry 2× (2s, 5s), then mark not working, re-check after 10m in background */
+const HEALTH_TTL = 24 * 60 * 60 * 1000 // once a day
+/** Real health — cached 24h, with retries: fail → retry 2× (2s, 5s), then mark not working */
 export async function fetchHealthStatus(force = false): Promise<Record<string, { ok: boolean; hasKey: boolean; error?: string }>> {
   try {
     if (!force) {
@@ -164,7 +200,6 @@ export async function fetchHealthStatus(force = false): Promise<Record<string, {
       if (raw) {
         const c = JSON.parse(raw) as { ts: number; data: Record<string, { ok: boolean; hasKey: boolean; error?: string }> }
         if (c?.ts && Date.now() - c.ts < HEALTH_TTL && c.data) {
-          // background refresh if stale >12h and some provider is not ok
           if (Date.now() - c.ts > 12 * 60 * 60 * 1000) {
             const hasFail = Object.values(c.data).some(v => v.hasKey && !v.ok)
             if (hasFail) setTimeout(() => { void fetchHealthStatus(true) }, 10_000)
@@ -174,7 +209,6 @@ export async function fetchHealthStatus(force = false): Promise<Record<string, {
       }
     }
   } catch {}
-  // fetch with retries (fail → retry after 2s, 5s, then mark not working)
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const r = await fetch("/api/agent/health")
@@ -182,7 +216,6 @@ export async function fetchHealthStatus(force = false): Promise<Record<string, {
       const j = (await r.json()) as { health?: Record<string, { ok: boolean; hasKey: boolean; error?: string }> }
       const data = j.health || {}
       try { localStorage.setItem(HEALTH_CACHE_KEY, JSON.stringify({ ts: Date.now(), data })) } catch {}
-      // if some provider failed but we have retries left, wait a bit and re-check (maybe transient 429)
       const hasFail = Object.values(data).some(v => v.hasKey && !v.ok && !/429|rate/i.test(v.error || ""))
       if (hasFail && attempt < 3) {
         await new Promise(res => setTimeout(res, attempt === 1 ? 2000 : 5000))
@@ -206,23 +239,33 @@ export async function fetchHealthStatus(force = false): Promise<Record<string, {
 /**
  * The ONE chat function.
  *  - preset + no client key → /api/agent/chat proxy (server reads envKey secret)
- *  - everything else        → direct call with the key the user saved locally
+ *  - anything with a key    → direct call (user's own key, this browser)
+ *  - local endpoint, no key → direct unauthenticated (Ollama / LM Studio)
  */
 export async function chat(entry: ProviderEntry, opts: ChatOpts): Promise<string> {
   const key = (entry.apiKey || "").trim()
   const lim = limitsFor(entry, opts.model)
-  const body = {
+  const tokenParam = entry.tokenParam || "max_tokens"
+  const body: Record<string, unknown> = {
     model: opts.model,
     messages: opts.messages,
     temperature: opts.temperature ?? 0.2,
-    max_tokens: opts.maxTokens ?? lim.maxTokens,
-    response_format: opts.responseFormat ?? { type: "json_object" },
+    [tokenParam]: opts.maxTokens ?? lim.maxTokens,
   }
+  if (entry.jsonMode !== false) body.response_format = opts.responseFormat ?? { type: "json_object" }
+
   if (entry.isPreset && !key) {
     const r = await fetch("/api/agent/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ endpoint: entry.baseUrl, response: entry.response, envKey: entry.envKey, ...body }),
+      body: JSON.stringify({
+        endpoint: entry.baseUrl,
+        response: entry.response,
+        envKey: entry.envKey,
+        jsonMode: entry.jsonMode !== false,
+        tokenParam,
+        ...body,
+      }),
     })
     if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 400)}`)
     const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; content?: string; output_text?: string }

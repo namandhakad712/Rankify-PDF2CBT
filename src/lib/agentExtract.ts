@@ -119,8 +119,15 @@ async function chatOnce(
     if (signal.aborted) throw new Error("cancelled")
     try {
       const p = providerChat(entry, { model, messages, responseFormat: { type: "json_object" } })
-      const t = new Promise<never>((_, rej) => setTimeout(() => rej(new Error("408 page timeout 8s")), 8000))
-      return await Promise.race([p, t])
+      let to: ReturnType<typeof setTimeout> | null = null
+      const t = new Promise<never>((_, rej) => {
+        to = setTimeout(() => rej(new Error("408 page timeout 8s")), 8000)
+      })
+      try {
+        return await Promise.race([p, t])
+      } finally {
+        if (to) clearTimeout(to)
+      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e)
       const is401 = /\b401\b|Missing key|Unauthorized/i.test(msg)
@@ -146,8 +153,9 @@ function getBatchConfig(entry: ProviderEntry, model: string): { batchSize: numbe
   const ctx = lim.contextWindow
   const out = lim.maxTokens
   // Use ~60% of context for input, 40% for output headroom. Avg page ~1800 chars ≈450 tokens, avg Q ~160 tokens out.
-  // e.g. poolside 1M/32k → 600k input /450 ≈1333 pages theoretical, but output 32k/160≈200 Q → ~50 pages max.
-  // So cap by output: batch 12×4Q=48Q≈7680 tokens <<32k, batch 12×~450=5400 input tokens <<1M → safe.
+  // Batch is capped by OUTPUT first (out/700), so a 1M-context/32k-output model
+  // still only gets 12 pages per request. Groq's 8K TPM free tier effectively
+  // limits you to one small chunk at a time regardless of the 128K window.
   if (ctx >= 800000) return { batchSize: Math.min(12, Math.floor(out / 700)), concurrency: 1, delay: 700 } // poolside 1M/32k → 12
   if (ctx >= 200000) return { batchSize: Math.min(8, Math.floor(out / 900)), concurrency: 1, delay: 700 } // labs 256k/128k → 8
   if (ctx >= 80000) return { batchSize: Math.min(4, Math.floor(out / 800)), concurrency: 2, delay: 500 }
@@ -161,9 +169,9 @@ function adaptiveDelay(entry: ProviderEntry): number {
 }
 function isQuestionLike(text: string): boolean {
   if (!text || text.trim().length < 40) return false
-  const t = text.slice(0, 600)
-  // numbered Q, MCQ options (1) (2) or A. B., Q1. / 1. etc
-  return /(\bQ\s*\d+[\.\)]|\b\d+\s*[\.\)]\s*[A-Z]|\n\s*\(?\s*[1-4]\s*\)\s*[A-Za-z]|\bPI0\d{3}\b|MENDELISM|Mendel|gametes)/i.test(t)
+  const t = text.slice(0, 800)
+  // numbered Q, MCQ options (1) (2) or A. B., Q1. / 1. etc — subject-agnostic
+  return /(\bQ\s*\.?\s*\d+[\.\):]|\b\d+\s*[\.\)]\s+\S|\n\s*\(?\s*[1-4]\s*\)\s*[A-Za-z]|\b(?:MCQ|MSQ|NAT|section|marks?|answer)\b)/i.test(t)
 }
 function batchSmallPages(pages: string[]): { indices: number[]; text: string }[] {
   const out: { indices: number[]; text: string }[] = []
@@ -328,7 +336,7 @@ export async function runAgentExtract(opts: {
   }
 
   // ── Context-aware batching — uses YOUR providers.yaml limits, not RPS guess ──
-  // e.g. poolside 1M/32k → batch 5 pages/req, labs 256k/128k → batch 3, small ctx → batch 1
+  // e.g. 1M/32k → 12 pages/req cap, 256k/128k → 8, 128k/8k → 2-4, tiny → 1.
   function chunkPages(pages: string[], batchSize: number): { indices: number[]; text: string }[] {
     if (batchSize <= 1) return pages.map((text, i) => ({ indices: [i], text }))
     const out: { indices: number[]; text: string }[] = []
@@ -448,7 +456,7 @@ export async function runAgentExtract(opts: {
           failedPages.map((f) => `Page ${f.index + 1}: ${f.error}`).join("\n"),
       )
     }
-    throw new Error("Extraction finished but 0 questions found — scanned PDF? Use GEM vision flow.")
+    throw new Error("Extraction finished but 0 questions found — scanned PDF? Use skill vision flow.")
   }
   if (failedPages.length) {
     // keep pipeline alive — user gets partial paper + can resume failed pages

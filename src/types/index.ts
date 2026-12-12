@@ -32,13 +32,13 @@ export interface UniversalQuestion {
   marks: number // default 1 or 4 — per question, not normalized
   negativeMarks: number // default 0 — per question
   hasDiagram: boolean
-  diagrams: string[] | null // client objectURLs — Gemini puts _imageRefs, client resolves
+  diagrams: string[] | null // client data URLs — AI leaves this null, /review crops fill it
   difficulty: Difficulty
   pageNo?: number | null // source PDF page (1-based) — jumps cropper straight to it
   tags?: string[]
   explanation?: string | null // solution
   passageId?: string | null
-  _imageRefs?: string[] // temp from Gemini: ["img-1.jpg"] → resolved to diagrams
+  _imageRefs?: string[] // legacy hint from an AI reply — ignored when empty
 }
 
 export interface UniversalSection {
@@ -68,7 +68,7 @@ export interface UniversalPaper {
   source?: string // "pdf-upload", "manual"
 }
 
-// Extract cache — what Gemini returns (in-memory)
+// Extract cache — what the AI returns (in-memory)
 export interface ExtractCache {
   questions: UniversalQuestion[]
   sections: UniversalSection[]

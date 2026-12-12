@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 <img src="public/readme-bg.webp" alt="Rankify Background" width="100%" style="border-radius: 20px;" />
 
@@ -54,7 +54,7 @@
 <td width="50%" align="center">
 <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Laptop.png" alt="Laptop" width="80" height="80" />
 <h3>✅ Rankify Fast Way</h3>
-<p>GEM JSON paste<br>Manual crop per Q<br>Instant CBT + results<br>Light & universal</p>
+<p>Skill JSON paste<br>Manual crop per Q<br>Instant CBT + results<br>Light & universal</p>
 </td>
 </tr>
 </table>
@@ -90,7 +90,7 @@
 <td width="33%" align="center">
 <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Smilies/Robot.png" alt="Robot" width="60" />
 <h4>🤖 AI-Powered</h4>
-<p>Preset Gemini chat OR Free AI Providers</p>
+<p>Gemini skill OR your own free key</p>
 </td>
 <td width="33%" align="center">
 <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Locked.png" alt="Lock" width="60" />
@@ -104,7 +104,7 @@
 
 <img src="https://user-images.githubusercontent.com/74038190/212284100-561aa473-3905-4a80-b561-0d28506553ee.gif" width="100%" style="max-width: 900px; border-radius: 20px;">
 
-## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Rocket.png" alt="Rocket" width="35" height="35" /> Quick Start — GEM Paste Primary
+## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Rocket.png" alt="Rocket" width="35" height="35" /> Quick Start — skill paste (no key)
 
 <div align="center">
 
@@ -115,8 +115,8 @@
 <td align="center" width="20%">
 <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Inbox%20Tray.png" alt="Upload" width="80" />
 <h3>1️⃣</h3>
-<h4>GEM Chat</h4>
-<p>Open <a href="https://ishortn.ink/gemini-gem">GEM</a><br>upload PDF</p>
+<h4>Gemini Skill</h4>
+<p>Open <a href="https://ishortn.ink/gemini-gem">the skill</a><br>upload PDF</p>
 </td>
 <td align="center" width="20%">
 <img src="src\assets\json-reference.svg" alt="JSON" width="80" />
@@ -154,7 +154,7 @@
 ```bash
 # Node >=20, pnpm 9+
 pnpm install --frozen-lockfile
-cp .env.example .env.local  # only for fallback AI, primary GEM needs nothing
+cp .env.example .env.local  # only for the server-side proxy; the skill flow needs nothing
 pnpm dev          # http://localhost:5173
 pnpm build        # vue-tsc -b && vite build → dist/ (Rolldown, 110KB initial)
 pnpm preview
@@ -221,7 +221,7 @@ pnpm preview
 ```diff
 + Create from any PDF question paper
 + Review → edit inline → add/delete
-+ Fallback AI for <10 Q PDFs (modular)
++ AI Agent for any PDF size (page-chunked, checkpointed, own free key)
 + No data leaves device
 ```
 
@@ -319,12 +319,12 @@ graph LR
 
 <div align="center">
 
-### 🤖 **Primary: GEM Paste (Recommended, No Key)**
+### 🤖 **Primary: Gemini skill (free, no key)**
 
 ```mermaid
 %%{init: {'theme':'base', 'themeVariables': { 'primaryColor':'#7c3aed','primaryTextColor':'#fff','primaryBorderColor':'#5b21b6','lineColor':'#0ea5e9','secondaryColor':'#f59e0b','tertiaryColor':'#10b981'}}}%%
 graph LR
-    A[📤 PDF Upload<br/>for crop] --> B[🔗 GEM Chat<br/>ishortn.ink/gemini-gem]
+    A[📤 PDF Upload<br/>for crop] --> B[🔗 Gemini Skill<br/>skills/rankify-pdf-extract]
     B --> C[📋 Paste JSON<br/>/extract]
     C --> D[👁️ Review & Crop<br/>per Q pdf.js]
     D --> E[🎮 CBT<br/>Single shell]
@@ -337,12 +337,12 @@ graph LR
     style F fill:#06b6d4,stroke:#0e7490,stroke-width:3px,color:#fff
 ```
 
-### ✋ **Fallback: Modular AI (for &lt;10 Page PDFs)**
+### ✋ **Second path: AI Agent (your free key)**
 
 ```mermaid
 %%{init: {'theme':'base', 'themeVariables': { 'primaryColor':'#f59e0b','primaryTextColor':'#fff','primaryBorderColor':'#92400e','lineColor':'#10b981','secondaryColor':'#7c3aed','tertiaryColor':'#ef4444'}}}%%
 graph LR
-    A[📤 PDF <10 Q] --> B[🔌 Provider<br/>Mistral/Groq/NVIDIA]
+    A[📤 PDF any size] --> B[🔌 Provider<br/>vLLM-SR/Gemini/Groq/…]
     B --> C[📝 extractPdfText<br/>pdfjs 4 pages]
     C --> D[📦 JSON<br/>post /v1/chat/completions]
     D --> E[👁️ Review]
@@ -393,14 +393,26 @@ graph LR
 ### 🔒 **Privacy & Keys — Fully Stitched**
 
 ```diff
-+ 🔐 BYOK or Vercel env fallback — never hardcoded
-+ 🛡️ GEM primary needs NO key — hides key wall from 80% users
-+ 📝 Providers via /api/*/chat + /api/agent/mistral + /api/agent/health proxies — key stays server-side
-+ 🔒 Client-only PDF + JSON — Dexie 5 tables, no tracking, PWA 109 precache offline
-+ ✅ UniversalPaper schema src/types/schema.json — free strings
-+ ✅ CORS + security headers vercel.json:9 + health cached 24h + 2 retries
-+ ⚡ Context-aware batch 12/8/4 (poolside 1M →12p/req, labs 256k→8p) + isQuestionLike skip
++ 🔐 BYOK: your key in this browser, or Vercel env vars server-side — never hardcoded
++ 🛡️ The skill flow needs NO key — paste JSON straight from your own AI chat
++ 📝 4 serverless routes: /api/agent/chat, /api/agent/ocr (MinerU), /api/agent/health, /api/agent/status
++ 🔒 Client-only PDF + JSON — Dexie 5 tables, no tracking, PWA precache offline
++ ✅ UniversalPaper contract AGENT.md (runtime shape src/types/index.ts) — free strings
++ ✅ Hardened headers + health cached 24h + 2 retries (vercel.json)
++ ⚡ Context-aware batching from providers.yaml limits + question-like page skip + per-page checkpoints
++ 🚀 App flow ships without GSAP (WAAPI animations) and without non-English locale chunks
++ 🧭 vLLM-SR preset: 1M context, frontier-model router, free research key — "Use my key" in Settings
 ```
+
+### 📦 **Bundle shape (post-optimization)**
+
+| Route | JS (gzip) | Notes |
+|---|---|---|
+| `/extract` | ~29 kB | No GSAP, no pdf.js until a PDF is opened |
+| `/test` | ~8 kB | Pure CBT shell |
+| `/review` | ~15 kB | Cropper + KaTeX are lazy |
+| `/results` | ~11 kB | GSAP + confetti load after paint, only here |
+| English locale | inline | `hi` / `hinglish` are separate lazy chunks |
 
 
 </div>
@@ -413,21 +425,23 @@ graph LR
 
 <div align="center">
 
-### 🌐 **Vite SPA + 5 Serverless Proxies + PWA**
+### 🌐 **Vite SPA + 4 serverless routes + PWA**
 
 <a href="https://vercel.com/new/clone?repository-url=https://github.com/namandhakad712/Rankify-PDF2CBT">
   <img src="https://vercel.com/button" alt="Deploy with Vercel" height="32">
 </a>
 
-**Vercel import:** Framework `Vite`, Build `pnpm build` (`2305 modules`, `PWA 109 precache 4156 KiB`), Output `dist` (from `vercel.json:1`). Auto-detects `framework: vite`.
+**Vercel import:** Framework `Vite`, Build `pnpm build`, Output `dist` (from `vercel.json`). Auto-detects `framework: vite`.
 
 | Env | When | How |
 |-----|------|-----|
-| `MISTRAL_API_KEY` | Mistral Agent ★ + OCR | Vercel → Settings → Env Vars → Production+Preview |
-| `POOLSIDE_API_KEY` / `AGNES_API_KEY` / `GROQ_API_KEY` etc | Free models fallback | Same — or BYOK in Settings (local only) |
-| _(none)_ | GEM primary | Nothing needed |
+| `VLLM_SR_API_KEY` | vLLM-SR: 1M context, frontier-model router (free research key) | Vercel → Settings → Env Vars → Production+Preview |
+| `GEMINI_API_KEY` | Free Gemini API for the AI Agent (best free context) | Same |
+| `GROQ_API_KEY` / `NVIDIA_API_KEY` / `OPENROUTER_API_KEY` / `AGNES_API_KEY` / `OPENCODE_API_KEY` / `POOLSIDE_API_KEY` / `ATRIA_API_KEY` | Other presets | Same — or the user pastes their own key in Settings (localStorage) |
+| `MINERU_API_KEY` | Only if you move to MinerU's paid 200 MB / 200-page tier | Empty today: the free agent tier needs no key |
+| _(none)_ | Skill paste + MinerU OCR | Nothing needed |
 
-Headers: `Cache-Control immutable` for `/assets/*`, `X-Frame-Options:DENY`, `HSTS` `vercel.json:9`. Functions: `chat/mistral/ocr/status/health` `maxDuration 30/60/10` `vercel.json:35`. SPA rewrites `/(.*) → /index.html` `vercel.json:35`. PWA `vite-plugin-pwa` `registerType: autoUpdate`.
+Headers: `Cache-Control immutable` for `/assets/*` and `X-Content-Type-Options` + `Referrer-Policy` (see `vercel.json`). Functions: `chat` 30s, `ocr` 30s, `health`/`status` 10s. SPA rewrites `/((?!api/).*) → /index.html`. PWA `vite-plugin-pwa` `registerType: autoUpdate`.
 
 **Local Vercel test:**
 
@@ -440,7 +454,7 @@ vercel --prod
 **Static only (no fallback):**
 
 ```bash
-pnpm build && pnpm preview  # http://localhost:4173 — GEM paste works offline
+pnpm build && pnpm preview  # http://localhost:4173 — skill paste + OCR UI work offline (API routes need Vercel)
 npx serve dist -l 3000
 ```
 
@@ -457,13 +471,13 @@ npx serve dist -l 3000
 | Page | Route | Purpose |
 |------|-------|---------|
 | **Home** | `/` | Hero + sponsor heart + scanner + bento + FAQ — `Home.vue` |
-| **Extract** | `/extract` | GEM paste / Mistral Agent ★ chat (📎 PDF self-handles) + AI Agent free models (poolside 1M batch 12, labs 256k batch 8) + health check 24h cached |
+| **Extract** | `/extract` | Skill paste tab + AI Agent (8 presets, your own key or server env, page-chunked with checkpoints, MinerU for scans) + 24h-cached health check |
 | **Review** | `/review` | Edit + per-Q `DiagramCropper.vue` + `Ctrl+K` search + Student/Teacher/Blank PDF export with branding per page + full-page sponsor |
-| **Test** | `/test` | CBT shell, 5-state palette + **timer presets 15-180m** + **Practice instant ✓/✗ (palette green=correct/red=wrong)** + **bookmark ★ + keyboard 1-4/←→/N/P/M/C/B** + **proportional font A-/A+ (stem+options+NAT) + fullscreen** + per-Q `timeSpent` + streak |
+| **Test** | `/test` | CBT shell, 5-state palette + **timer presets 15-180m (auto-submit at 0:00)** + **Practice instant ✓/✗ (palette green=correct/red=wrong)** + **bookmark ★ + keyboard 1-4/←→/N/P/M/C/B** + **proportional font A-/A+ (stem+options+NAT) + fullscreen** + per-Q `timeSpent` + streak |
 | **Results** | `/results` | Bars + `Time analytics` (avg/slowest 5) + streak + detailed You vs Ans (full text) + **clean full-report PDF + Mistakes-only PDF (wrong Qs, options, your vs correct, KaTeX)** + inline 10s feedback → Discord |
-| **About** | `/about` | **Motto: Dead PDFs? No fun. Most exams are CBT.** Free AI (ChatGPT/GEM) → JSON, no signup, your little diagram mehnat, support via UPI/GitHub |
-| **Getting Started** | `/getting-started` | GEM + Agent + tutorial video `VQVJe_dz6AQ` + **Pro tips** (timer/bookmarks/keyboard/time/streak/PWA/storage) |
-| **Privacy** | `/privacy` | Private by design + analytics disclosure (Vercel anon / YouTube / Discord feedback / optional `VITE_GTM_ID`, opt-out `?no-track=1`), GDPR note |
+| **About** | `/about` | **Motto: Dead PDFs? No fun. Most exams are CBT.** Free AI (ChatGPT / Gemini skill) → JSON, no signup, your little diagram mehnat, support via UPI/GitHub |
+| **Getting Started** | `/getting-started` | Skill + Agent + tutorial video `VQVJe_dz6AQ` + **Pro tips** (timer/bookmarks/keyboard/time/streak/PWA/storage) |
+| **Privacy** | `/privacy` | Private by design + analytics disclosure (Vercel anon / YouTube / Discord feedback / optional `VITE_GTM_ID`, opt-out `?no-track=1`) |
 
 </div>
 
@@ -471,9 +485,11 @@ All docs = Vue SFC in `src/pages/`, routed via `src/router/index.ts:3`,SEO via `
 
 **For contributors:**
 
+**Repo docs:** [`AGENT.md`](AGENT.md) (JSON contract) · [`skills/`](skills/README.md) (importable skill) · [`AUDIT.md`](AUDIT.md) (Dec 2026 drift audit + roadmap) · [`DESIGN.md`](DESIGN.md) (design system)
+
 ```bash
 pnpm exec vue-tsc -b --noEmit  # typecheck
-pnpm build                     # 2305 modules, PWA 109 precache, 121k CSS — keep initial <350KB
+pnpm build                     # keep the initial bundle <350KB (heavy libs are lazy chunks)
 ```
 <br>
 

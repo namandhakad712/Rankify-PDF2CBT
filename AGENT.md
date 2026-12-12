@@ -1,206 +1,198 @@
-# Rankify PDF2CBT — GEM Extraction Prompt (AGENT.md)
+# AGENT.md — extraction contract (`UniversalPaper`)
 
-> **Purpose:** Instruction for the Gemini GEM and any fallback AI to extract a **valid `UniversalPaper` JSON** from an educational PDF. This is the *single source of truth* for extraction. The app's parser (`src/lib/parse.ts`), normalizer (`src/lib/normalize.ts`) and validator (`src/lib/validate.ts`) are built around this spec.
+> **What this file is:** the single source of truth for the JSON an AI must
+> return from a question-paper PDF. The app's parser (`src/lib/parse.ts`),
+> normalizer (`src/lib/normalize.ts`) and validator (`src/lib/validate.ts`) are
+> built around it.
+>
+> **What changed:** this used to be a Gemini **Gem** prompt. Google replaces
+> Gems with **skills** on 17 Nov 2026 and removes Gems on 17 Dec 2026, so the
+> importable prompt now lives in
+> [`skills/rankify-pdf-extract/SKILL.md`](skills/rankify-pdf-extract/SKILL.md)
+> (front-matter + instructions, importable in Gemini/Claude/ChatGPT/DSH).
+> This file keeps the full field contract; the skill is the short version.
+> Code conventions live next to the code (and in `AUDIT.md` § decisions).
 
 ---
 
 ## 1. What to extract
 
-**Input:** One full question-paper PDF (text, scanned image, mixed, multi-column, with or without answer keys / diagrams / tables).
+**Input:** one question-paper PDF (text, scanned, mixed, multi-column, with or
+without answer keys, diagrams and tables).
 
-**Output:** **One JSON *object*** — either full `UniversalPaper` (`{ meta, sections, questions }`) or minimal `{ questions: [] }`. Never a raw array. Never markdown fences. Never explanations outside JSON.
-
-The PDF may contain text-selectable pages, scanned pages (needs vision OCR), multi-column layouts, math, circuits, graphs, tables and figures. Use native vision to read layout, preserve reading order, match diagrams to questions, and find answer keys wherever they appear (end of paper, separate section, last page).
+**Output:** **one JSON object** — either a full `UniversalPaper`
+(`{ meta, sections, questions }`) or the minimal `{ questions: [] }`. Never an
+array. Never fences. Never prose around it.
 
 ---
 
-## 2. Output schema — `UniversalPaper`
+## 2. `UniversalPaper`
 
 ```ts
-// Top-level — required keys
 {
   meta: { title, exam, language, durationMinutes, totalQuestions, totalMarks, instructions, createdAt, createdBy },
   sections: UniversalSection[],
   questions: UniversalQuestion[]
 }
-
-// Also accepted (will be auto-wrapped): { questions: UniversalQuestion[] }
 ```
 
-### `meta` (required)
+### `meta`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `title` | `string` | yes | Paper title as printed, e.g. `"SSC CGL 2024 Shift 1"` or source filename. Min 1 char. |
-| `durationMinutes` | `integer` | yes | Exam duration. Use printed value, else fallback `180`. `>=1`. |
-| `totalQuestions` | `integer` | yes | Must equal `questions.length`. Validator warns if mismatch. |
-| `createdAt` | `string` | yes | ISO-8601 `new Date().toISOString()`, e.g. `"2026-05-13T00:00:00.000Z"`. |
-| `exam` | `string \| null` | no | Free string — `"SSC"`, `"UPSC"`, `"JEE"`, `"CBSE Class 10"`, `"Custom Test"`. `null` if unknown. **Never** enum-lock. |
-| `language` | `string \| null` | no | `"en"`, `"hi"`, `"bilingual"`, `null`. |
-| `totalMarks` | `integer \| null` | no | Sum of `marks` if calculable. |
-| `instructions` | `string \| null` | no | General instructions block if printed. |
-| `createdBy` | `string \| null` | no | Leave `null` unless specified. |
+| `title` | `string` | yes | Printed title, else the filename. Min 1 char. |
+| `durationMinutes` | `integer` | yes | Printed duration, else `180`. `>= 1`. |
+| `totalQuestions` | `integer` | yes | Equal to `questions.length`. Validator warns on mismatch. |
+| `createdAt` | `string` | yes | ISO-8601. |
+| `exam` | `string \| null` | no | Free text — `"SSC"`, `"JEE"`, `"CBSE Class 10"`. Never enum-locked. |
+| `language` | `string \| null` | no | `"en"`, `"hi"`, `"bilingual"`. |
+| `totalMarks` | `integer \| null` | no | Sum of `marks` when computable. |
+| `instructions` | `string \| null` | no | Printed instruction block. |
+| `createdBy` | `string \| null` | no | `null` unless specified. |
 
-### `sections` (required, may be `[]`)
-
-Flat papers (most): `[]`. Sectioned papers: one entry per section.
+### `sections` (`[]` for flat papers)
 
 ```ts
 { id: "sec-physics", name: "Section A — Physics", subject: "Physics", description: null }
-{ id: "sec-a",       name: "Part A",               subject: null,      description: "Attempt all" }
 ```
 
-- `id` — slug, unique.
-- `name` — as printed.
-- `subject` / `description` — free `string | null`.
+`id` is a unique slug; `name`, `subject`, `description` are free strings.
 
-### `questions` — `UniversalQuestion[]` (required, `>=1` if any questions exist)
+### `questions` — `UniversalQuestion`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `id` | `string` | yes | Stable, e.g. `"q-1"` or `"secA__--__1"`. Autogenerated to `q-{number}` if empty. |
-| `number` | `integer` | yes | Display order `1..N`, unique. Duplicate → validation error. |
-| `subject` | `string \| null` | yes (nullable) | **FREE STRING** — `"Physics"`, `"Reasoning"`, `"GK"`, `"Maths"`, any language. No vocab lock. `null` if not labeled. |
-| `section` | `string \| null` | yes (nullable) | Free — `"A"`, `"Section 1"`, `"Part-A"`. |
-| `topic` | `string \| null` | yes (nullable) | Free — `"Kinematics"`, `"Profit-Loss"`. |
-| `chapter` | `string \| null` | no | Optional finer group. |
+| `id` | `string` | yes | Stable, e.g. `"q-1"`. Auto-filled if empty. |
+| `number` | `integer` | yes | Display order `1..N`, unique (duplicates are blocking errors). |
+| `subject` | `string \| null` | yes | Free string. No vocabulary lock. |
+| `section` | `string \| null` | yes | Free — `"A"`, `"Section 1"`, `"Part-A"`. |
+| `topic` | `string \| null` | yes | Free — `"Kinematics"`, `"Profit-Loss"`. |
+| `chapter` | `string \| null` | no | Optional finer grouping. |
 | `type` | `QuestionType` | yes | Lowercase enum — see §3. |
-| `text` | `string` | yes | Full question stem. Min 1 char. Preserve LaTeX verbatim — see §4. |
-| `textAlt` | `string \| null` | no | Second language (e.g. Hindi) if bilingual paper. |
-| `options` | `string[] \| null` | depends | MCQ/MSQ/match/true-false/fill-blank/assertion-reason/passage → `string[] >=2`. NAT/essay → `null`. Single-line each. |
-| `answer` | `string` | yes | Encoding depends on type — see §5. `""` if unknown. |
-| `answers` | `string[] \| null` | depends | MSQ only — 0-indexed sorted, e.g. `["0","2"]`. Else `null`. |
-| `marks` | `number` | yes | Per-question. Default `4` (MCQ) / `4` else. |
-| `negativeMarks` | `number` | yes | Default `1` for MCQ-type, `0` for NAT/essay. |
-| `hasDiagram` | `boolean` | yes | `true` if question references/contains figure. |
-| `diagrams` | `string[] \| null` | yes (nullable) | Data URLs — GEM leaves `null`, manual crop fills it. Do **not** fabricate URLs. |
-| `difficulty` | `"easy"\|"medium"\|"hard" \| null` | yes (nullable) | Infer or `null`. |
-| `tags` | `string[]` | no | Optional labels. |
-| `explanation` | `string \| null` | no | Solution text if printed near answer key. |
-| `passageId` | `string \| null` | no | Links passage-type children to parent `id`. |
-| `_imageRefs` | `string[]` | no | Temp hint for client — e.g. `["img-1.jpg"]` if diagram detected but not cropped. Leave `[]`/omit if `hasDiagram:false`. |
+| `text` | `string` | yes | Full stem, LaTeX preserved. |
+| `textAlt` | `string \| null` | no | Second language of a bilingual paper. |
+| `options` | `string[] \| null` | depends | `>= 2` for mcq/msq/match/true-false/fill-blank/assertion-reason/passage; `null` for nat/essay. Single-line. |
+| `answer` | `string` | yes | Encoding per type — see §5. `""` when unknown. |
+| `answers` | `string[] \| null` | msq | 0-indexed sorted, e.g. `["0","2"]`. Else `null`. |
+| `marks` | `number` | yes | Printed value, else `4`. |
+| `negativeMarks` | `number` | yes | Printed value, else `1` for MCQ-type, `0` for nat/essay. |
+| `hasDiagram` | `boolean` | yes | `true` when a figure belongs to the question. |
+| `diagrams` | `string[] \| null` | yes | **Always `null`** from AI — the user crops figures in `/review`. Never fabricate URLs. |
+| `difficulty` | `"easy"\|"medium"\|"hard"\|null` | yes | Infer or `null`. |
+| `pageNo` | `integer \| null` | best effort | 1-based PDF page — powers one-click cropping. |
+| `tags` | `string[]` | no | Free labels. |
+| `explanation` | `string \| null` | no | Solution text near the answer key. |
+| `passageId` | `string \| null` | no | Links comprehension children to the `passage` question. |
+| `_imageRefs` | `string[]` | no | Hint only (`["img-q5-1.jpg"]`); the client resolves or ignores it. |
 
-`subject` / `section` / `topic` / `chapter` are **always free strings** — never constrain to `physics|chemistry|mathematics`.
+`subject`/`section`/`topic`/`chapter` are **always free strings**.
 
 ---
 
-## 3. Question types — `QuestionType` enum (lowercase)
+## 3. Question types
 
-| Value | When to use |
+| Value | When |
 |---|---|
-| `mcq` | **Default.** Single correct, has options. Also use when NAT-like answer is a formula/expression. |
-| `msq` | Explicit multi-select (choose 2+). Requires `answers[]`. |
-| `nat` | **Only** if answer is a *simple number*: `"42"`, `"3.14"`, `"-5"`, `"0.5"`. Never for formulas. |
+| `mcq` | **Default.** Single correct with options. Also for formula answers. |
+| `msq` | Explicit multi-select; requires `answers[]`. |
+| `nat` | **Only** a plain number (`"42"`, `"3.14"`, `"-5"`). Never a formula. |
 | `true-false` | True/False, Yes/No. |
-| `fill-blank` | Blank to fill. |
+| `fill-blank` | One blank to fill. |
 | `match` | Match-the-following / matrix. |
-| `assertion-reason` | Assertion & Reason. |
-| `passage` | Comprehension parent with `passageId` children. |
+| `assertion-reason` | Assertion & Reason (4 options). |
+| `passage` | Comprehension parent; children carry `passageId`. |
 | `essay` | Descriptive / long answer. |
 
-**MSM (Match) vs MSQ:** old spec called MSM `match`; new spec keeps `match` type — use it.
-
-**Priority rule:** If the PDF says "answer is `m(R-r)/(M+m)` / `√(2gh)` / `2x+3` / `πr²`" → that is **`mcq`**, never `nat`. Test interface only allows numeric keypad for `nat`.
-
----
-
-## 4. Math & LaTeX — PRESERVE, DO NOT UNICODE-CONVERT
-
-**Critical — opposite of old instruction.** Our renderer uses KaTeX. **Preserve LaTeX verbatim** inside strings.
-
-- **Inline:** `$...$` and `\(...\)` — keep exactly as seen, e.g. `$x^2 + 2x + 1$`, `$\frac{1}{2}$`, `$\theta = 30^\circ$`
-- **Display:** `$$...$$`, `\[...\]`, `\begin{equation}...\end{equation}` — keep block form
-- **All LaTeX commands stay:** `\frac`, `\sqrt`, `\theta`, `\int`, `\sum`, `\le`, `\ge`, `\neq`, `\times`, `\alpha` etc.
-- **Do NOT** replace with Unicode (`x²`, `√`, `θ`, `∫`). The app's `normalizeText` tokenizes `$...$` blocks and preserves them byte-for-byte.
-- Only *plain* text outside math is whitespace-collapsed (`\n{2,} → \n`, runs of spaces → one space, trim lines). Math blocks are untouched.
-- Options are **single-line** — the normalizer replaces `\n → space` inside options. Keep `$\sqrt{2gh}$` on one line.
-
-Examples:
-
-```
-✅ "Find $x^2 + 2x + 1$ where $x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$"
-✅ "Calculate $\\int x^2 dx$"
-✅ "If $\\theta = 30^\\circ$ and $\\sin \\theta = 1/2$"
-✅ "(A) $x^2 + y^2 = r^2$"   "(1) $2\\pi\\sqrt{M/K}$"
-❌ "Find x² + 2x + 1"               — lost LaTeX, breaks rendering
-❌ "Calculate ∫ x² dx"                — Unicode, not LaTeX
-```
-
-If the PDF is scanned and OCR is needed, **reconstruct the LaTeX** from what you see — do not leave it as `x2` or `sqrt`.
+**Priority rule:** a formula answer (`m(R-r)/(M+m)`, `√(2gh)`) makes the question
+`mcq` — the test UI only offers a numeric keypad for `nat`.
 
 ---
 
-## 5. Answer encoding — get this exactly right
+## 4. Math & LaTeX — preserve, never Unicode-ify
+
+The renderer is KaTeX, so keep LaTeX verbatim inside strings:
+
+- Inline `$...$`, `\(...\)`; block `$$...$$`, `\[...\]`, `\begin{equation}`.
+- Keep commands: `\frac`, `\sqrt`, `\theta`, `\int`, `\sum`, `\le`, `\ge`, `\neq`, `\times`, `\alpha`.
+- Do **not** emit `x²`, `√`, `θ`, `∫`. `normalizeText` tokenises `$...$` and leaves it byte-for-byte; only plain text gets whitespace collapsed.
+- Options are single-line — keep `$\sqrt{2gh}$` on one line.
+
+```
+✅ "Find $x^2 + 2x + 1$ where $x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}$"
+❌ "Find x² + 2x + 1"
+```
+
+Scanned pages: reconstruct the LaTeX from the image; do not leave `x2`/`sqrt`.
+
+---
+
+## 5. Answer encoding
 
 | Type | `answer` | `answers` | `options` |
 |---|---|---|---|
-| `mcq` | `"1"`–`"N"` **1-indexed** as displayed (option A = `"1"`). `""` if unknown. | `null` | `["(A) ...", "(B) ..."]` or `["(1) ..."]` — include labels as printed, single-line, LaTeX preserved. |
-| `msq` | `""` (must be empty) | `["0","2"]` **0-indexed sorted** (`"0"` = first option). Error if empty. | same as mcq, `>=2` |
-| `nat` | `"42"` / `"3.14"` / `"-5"` simple number | `null` | `null` |
-| `true-false` | `"1"` or `"2"` matching option order | `null` | `["True","False"]` or as printed |
-| `fill-blank` | `"answer text"` | `null` | `null` or `["..."]` if clues exist |
-| `match` | `"1"` or `"P"` depending on paper | `null` | `>=2` as printed |
+| `mcq` | `"1"`–`"N"`, 1-indexed as displayed (A → `"1"`) | `null` | `>= 2`, labels as printed |
+| `msq` | `""` (must be empty) | 0-indexed sorted strings | `>= 2` |
+| `nat` | simple number | `null` | `null` |
+| `true-false` | `"1"`/`"2"` matching option order | `null` | `["True","False"]` or as printed |
+| `fill-blank` | the answer text | `null` | `null` or clue options |
+| `match` | printed key, e.g. `"A-2, B-3"` | `null` | `>= 2` |
 | `assertion-reason` | `"1"`–`"4"` | `null` | standard 4 options |
-| `passage` / `essay` | `""` | `null` | `null` |
+| `passage`/`essay` | `""` | `null` | `null` |
 
-**Never** put a formula in a `nat` answer. If answer key says `"m(R-r)/(M+m)"` → type is `mcq`, answer is option index, not the formula string.
-
-If no answer key exists in the PDF, set `answer: ""` and `answers: null` and leave `answerKeyFound` logic to the app — do not hallucinate answers.
+No answer key in the PDF → `answer: ""`, `answers: null`, no hallucination.
 
 ---
 
-## 6. Diagrams & figures
+## 6. Diagrams
 
-- `hasDiagram: true` — only if the stem says **"figure below / circuit shown / graph above / refer to Table 2.1"** or a figure is visually attached to that question.
-- `hasDiagram: false` — pure text.
-- GEM **does not** output bounding boxes. Set `diagrams: null` and optionally `_imageRefs: ["img-q5-1.jpg"]` as a hint. The user will **manually crop** the real figure from the rendered PDF in `/review` (canvas 1.5×, drag box → dataURL). Validator warns `hasDiagram:true` with no refs but does not block — Review lets the user add crops.
-- Do **not** include diagrams from other questions. Be spatially accurate — "above/below this stem, same page".
-- If no diagrams, `diagrams: null`, `_imageRefs` omitted or `[]`.
-
-Old spec's `diagrams: [{ pageNumber, boundingBox:{x,y,width,height}, label, type }]` is **deprecated** — do not output.
+- `hasDiagram: true` only when the stem references or shows a figure/table/graph.
+- `diagrams: null` always; optional `_imageRefs` hint. The user crops the real
+  figure in `/review` (pdf.js canvas, drag a box → data URL).
+- Old `{pageNumber,boundingBox,label,type}` objects are **deprecated**.
 
 ---
 
-## 7. Validation (what `src/lib/validate.ts` checks)
+## 7. Validation (`src/lib/validate.ts`)
 
-Errors **block** (`ok:false` — user must fix/edit in Review):
+**Errors — block the flow:**
 
-- `meta.title` empty
-- `questions` empty when expected
-- `q.text` empty
-- Duplicate `q.number`
-- `mcq`/`msq`/`match` with `<2` options
-- `msq` with `answer !== ""` (must be empty)
-- `msq` with empty `answers[]`
+- empty `meta.title`
+- empty `questions`
+- empty `q.text`
+- duplicate `q.number`
+- mcq/msq/match with `< 2` options
+- msq with `answer !== ""`
+- msq with empty `answers[]`
 
-Warnings (yellow — allowed to proceed):
+**Warnings — yellow, proceed:**
 
-- `meta.totalQuestions != questions.length`
-- `mcq` answer not in `"1".."N"` range
-- `nat` with `options !== null`
-- `hasDiagram:true` with no `diagrams`/`_imageRefs`
-- Any other soft mismatch
+- `totalQuestions !== questions.length`
+- mcq `answer` outside `1..N`
+- `nat` with options
+- `hasDiagram: true` with no `diagrams`/`_imageRefs`
+- other soft mismatches
 
-The app's `parsePastedJSON` also: accepts both full `UniversalPaper` and minimal `{ questions: [] }`, auto-fills missing `id/number/marks/negativeMarks/hasDiagram/diagrams/difficulty`, preserves math blocks, collapses whitespace outside them, and extracts JSON from fences (````json` / prose`).
-
----
-
-## 8. Critical output rules
-
-1. Return a **JSON object** (`{...}`) — not an array, not markdown.
-2. Required top keys: `meta`, `sections`, `questions` (or at least `questions` for minimal — app will synthesize `meta`).
-3. **Do not wrap** in ````json fences. No prose before/after. The parser strips fences but GEM should return raw JSON starting with `{` and ending with `}`.
-4. Valid JSON only — double quotes, no trailing commas, no comments.
-5. All strings LaTeX-preserved — if the PDF shows `$...$`, output `$...$`, not Unicode.
-6. If no questions found: `{"meta":{"title":"Empty","durationMinutes":180,"totalQuestions":0,"createdAt":"..."},"sections":[],"questions":[]}`
-7. `confidence` / `metadata` top-level keys from old spec are **not used** — do not output.
-8. Keep reading **accurate** — preserve option labels `(A)`/`(1)` as printed, keep `subject` free-form, infer `section` only if printed.
+`parsePastedJSON` accepts full `UniversalPaper` **or** `{ questions: [] }`,
+strips fences/prose, repairs JSON, fills missing
+`id/number/marks/negativeMarks/hasDiagram/diagrams/difficulty`, preserves math.
 
 ---
 
-## 9. Examples
+## 8. Output rules
 
-### Minimal (also valid)
+1. Return a JSON object — not an array, not markdown.
+2. Top keys `meta`, `sections`, `questions` (minimal `questions` is enough).
+3. No ```` ```json ```` fences, no prose before/after.
+4. Valid JSON: double quotes, no trailing commas, no comments.
+5. LaTeX preserved; options single-line.
+6. Empty paper: `{"meta":{"title":"Empty","durationMinutes":180,"totalQuestions":0,"createdAt":"..."},"sections":[],"questions":[]}`
+7. Do not emit old-spec `confidence`/`metadata` keys.
+8. Preserve printed option labels, keep `subject` free-form, infer `section` only
+   when printed.
+
+---
+
+## 9. Minimal example
 
 ```json
 {
@@ -221,68 +213,7 @@ The app's `parsePastedJSON` also: accepts both full `UniversalPaper` and minimal
       "hasDiagram": false,
       "diagrams": null,
       "difficulty": null
-    },
-    {
-      "id": "q-2",
-      "number": 2,
-      "subject": "Chemistry",
-      "section": null,
-      "topic": null,
-      "type": "nat",
-      "text": "Calculate $pH$ of $0.01M$ HCl.",
-      "options": null,
-      "answer": "2",
-      "answers": null,
-      "marks": 4,
-      "negativeMarks": 0,
-      "hasDiagram": false,
-      "diagrams": null,
-      "difficulty": null
     }
   ]
 }
 ```
-
-### Full UniversalPaper
-
-```json
-{
-  "meta": {
-    "title": "SSC CGL 2024 Shift 1",
-    "exam": "SSC",
-    "language": "en",
-    "durationMinutes": 60,
-    "totalQuestions": 2,
-    "totalMarks": 8,
-    "instructions": null,
-    "createdAt": "2026-05-13T00:00:00.000Z"
-  },
-  "sections": [],
-  "questions": [
-    {
-      "id": "q-1",
-      "number": 1,
-      "subject": "Reasoning",
-      "section": null,
-      "topic": null,
-      "type": "msq",
-      "text": "Which of the following satisfy $x^2 - 5x + 6 = 0$? (Select all that apply)",
-      "options": ["(A) $x=2$", "(B) $x=3$", "(C) $x=5$", "(D) $x=6$"],
-      "answer": "",
-      "answers": ["0","1"],
-      "marks": 4,
-      "negativeMarks": 1,
-      "hasDiagram": false,
-      "diagrams": null,
-      "difficulty": "easy"
-    }
-  ]
-}
-```
----
-
-## 10. Page number — `pageNo` (new, required when detectable)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `pageNo` | `integer \| null` | best-effort | 1-based PDF page where the question appears. Use the printed page label if present, else the PDF sheet index. `null` only if truly undetectable. Enables one-click diagram cropping on that exact page.

@@ -63,7 +63,7 @@ onBeforeUnmount(() => { ctx?.revert() })
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">{{ t('privacy.s2.title') }}</h2>
           <ul class="mt-3 list-disc list-inside text-[15px] text-ink/65 space-y-1.5 leading-relaxed break-words">
             <li class="break-words"><b>{{ t('privacy.s2.l1.bold') }}</b>{{ t('privacy.s2.l1a') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">RankifyPDF2CBT</code>{{ t('privacy.s2.l1b') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">localStorage rpdf2cbt-*</code>{{ t('privacy.s2.l1c') }}</li>
-            <li class="break-words"><b>{{ t('privacy.s2.l2.bold') }}</b>{{ t('privacy.s2.l2a') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">MISTRAL_API_KEY</code>{{ t('privacy.s2.l2b') }}</li>
+            <li class="break-words"><b>{{ t('privacy.s2.l2.bold') }}</b>{{ t('privacy.s2.l2a') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">GEMINI_API_KEY</code>{{ t('privacy.s2.l2b') }}</li>
             <li class="break-words"><b>{{ t('privacy.s2.l3.bold') }}</b>{{ t('privacy.s2.l3a') }}</li>
           </ul>
         </section>
@@ -71,8 +71,8 @@ onBeforeUnmount(() => { ctx?.revert() })
         <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] overflow-hidden">
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">{{ t('privacy.s3.title') }}</h2>
           <ul class="mt-3 list-disc list-inside text-[15px] text-ink/65 space-y-1.5 leading-relaxed break-words">
-            <li class="break-words"><b>Gemini GEM</b>{{ t('privacy.s3.l1b') }}</li>
-            <li class="break-words"><b>{{ t('privacy.s3.l2.bold') }}</b>{{ t('privacy.s3.l2.mid') }}<a href="https://mistral.ai/terms" class="text-pen underline break-all">Mistral</a>, <a href="https://groq.com/privacy" class="text-pen underline break-all">Groq</a>, <a href="https://www.nvidia.com/en-us/about-nvidia/privacy-policy" class="text-pen underline break-all">NVIDIA</a>{{ t('privacy.s3.l2.tail') }}</li>
+            <li class="break-words"><b>Gemini skill</b>{{ t('privacy.s3.l1b') }}</li>
+            <li class="break-words"><b>{{ t('privacy.s3.l2.bold') }}</b>{{ t('privacy.s3.l2.mid') }}<a href="https://policies.google.com/privacy" class="text-pen underline break-all">Google Gemini</a>, <a href="https://mineru.net/privacy" class="text-pen underline break-all">MinerU</a>, <a href="https://groq.com/privacy" class="text-pen underline break-all">Groq</a>, <a href="https://openrouter.ai/privacy" class="text-pen underline break-all">OpenRouter</a>{{ t('privacy.s3.l2.tail') }}</li>
             <li class="break-words"><b>Vercel</b>{{ t('privacy.s3.l3a') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">vercel.json</code>{{ t('privacy.s3.l3b') }}</li>
           </ul>
         </section>

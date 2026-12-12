@@ -6,6 +6,7 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { SplitText } from 'gsap/SplitText'
 import { t } from '@/lib/i18n'
+import { SKILL_URL } from '@/config/links'
 
 gsap.registerPlugin(ScrollTrigger, SplitText)
 useHead(() => ({ title: t("gs.docTitle") + " — Rankify PDF2CBT" }))
@@ -49,7 +50,7 @@ onBeforeUnmount(() => { ctx?.revert() })
 
       <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-2 mt-4 break-words gs-eyebrow">{{ t('gs.eyebrow') }}</div>
       <h1 class="text-3xl lg:text-4xl md:text-6xl font-display font-extrabold tracking-tight break-words gs-title">{{ t('gs.h1a') }}<span class="relative inline-block">{{ t('gs.h1b') }}<span class="absolute inset-x-[-4px] inset-y-[16%] -z-10 rounded-sm bg-hlblue hl-bg"></span></span></h1>
-      <p class="mt-4 text-[15px] lg:text-[16px] text-ink/60 leading-relaxed max-w-xl break-words gs-sub">{{ t('gs.sub.a') }}<b>Gemini GEM flow</b>{{ t('gs.sub.b') }}<b>AI Agent</b>{{ t('gs.sub.c') }}</p>
+      <p class="mt-4 text-[15px] lg:text-[16px] text-ink/60 leading-relaxed max-w-xl break-words gs-sub">{{ t('gs.sub.a') }}<b>Gemini skill flow</b>{{ t('gs.sub.b') }}<b>AI Agent</b>{{ t('gs.sub.c') }}</p>
       <p class="font-hand text-xl lg:text-2xl text-pen mt-2 rotate-1 break-words gs-chai">{{ t('gs.chai') }}</p>
 
       <div class="gs-card mt-6 rounded-2xl overflow-hidden bg-white ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] p-4 lg:p-5">
@@ -72,7 +73,7 @@ onBeforeUnmount(() => { ctx?.revert() })
             <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words min-w-0">{{ t('gs.s1.title') }}</h2>
           </div>
           <ol class="mt-4 list-decimal list-inside text-[15px] text-ink/65 space-y-1.5 leading-relaxed break-words">
-            <li class="break-words">{{ t('gs.s1.l1a') }}<a href="https://ishortn.ink/gemini-gem" target="_blank" class="text-pen underline decoration-wavy underline-offset-2 break-all">ishortn.ink/gemini-gem</a>{{ t('gs.s1.l1b') }}</li>
+            <li class="break-words">{{ t('gs.s1.l1a') }}<a :href="SKILL_URL" target="_blank" rel="noopener" class="text-pen underline decoration-wavy underline-offset-2 break-all">skills/rankify-pdf-extract</a>{{ t('gs.s1.l1b') }}</li>
             <li class="break-words">{{ t('gs.s1.l2') }}</li>
             <li class="break-words">{{ t('gs.s1.l3a') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">UniversalPaper</code>{{ t('gs.s1.l3b') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">{questions:[]}</code>.</li>
             <li class="break-words">{{ t('gs.s1.l4a') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">stripFences()</code>{{ t('gs.s1.l4b') }}</li>
@@ -124,7 +125,7 @@ onBeforeUnmount(() => { ctx?.revert() })
             <li class="break-words">{{ t('gs.opt.l1a') }}<b>/extract</b>{{ t('gs.opt.l1b') }}<b>AI Agent</b>{{ t('gs.opt.l1c') }}</li>
             <li class="break-words">{{ t('gs.opt.l2a') }}<code class="bg-white/70 px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">providers.yaml</code>{{ t('gs.opt.l2b') }}<b>Settings</b>{{ t('gs.opt.l2c') }}</li>
             <li class="break-words">{{ t('gs.opt.l3') }}</li>
-            <li class="break-words">{{ t('gs.opt.l4a') }}<b>Force Mistral OCR</b>{{ t('gs.opt.l4b') }}</li>
+            <li class="break-words">{{ t('gs.opt.l4a') }}<b>Force MinerU OCR</b>{{ t('gs.opt.l4b') }}</li>
             <li class="break-words">{{ t('gs.opt.l5a') }}<b>+ Add custom provider</b>{{ t('gs.opt.l5b') }}</li>
           </ol>
         </section>

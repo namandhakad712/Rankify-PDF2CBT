@@ -8,6 +8,7 @@ import {
   loadProviders,
   upsertProvider,
   deleteProvider as deleteProviderEntry,
+  setPresetKey,
   fetchModels as fetchProviderModels,
   fetchEnvStatus,
   fetchHealthStatus,
@@ -18,27 +19,35 @@ import { extractPdfPages } from "@/lib/pdf"
 import { needsOcr, ocrPdf } from "@/lib/ocr"
 import { runAgentExtract, type AgentProgress, type AgentJobState } from "@/lib/agentExtract"
 import PipelineFlow, { type PipeStage } from "@/components/PipelineFlow.vue"
+import { SKILL_URL, HAS_SKILL_SHARE, GEMINI_SKILLS_URL } from "@/config/links"
 import jsonSvg from "@/assets/json-reference.svg"
 import pdfSvg from "@/assets/pdf.svg"
 import doneUploadSvg from "@/assets/done-upload.svg"
-import gsap from "gsap"
 import { Sparkles, UploadCloud, ClipboardPaste, Cpu, ArrowRight, Play, RotateCcw, X, Settings } from "lucide-vue-next"
 import { t } from "@/lib/i18n"
 
 
 onMounted(() => {
-  gsap.from(".ex-hero-badge", { y: 24, opacity: 0, duration: 0.7, ease: "power3.out" })
-  gsap.from(".ex-title", { y: 40, opacity: 0, duration: 0.9, delay: 0.1, ease: "power4.out" })
-  gsap.from(".ex-sub", { y: 20, opacity: 0, duration: 0.8, delay: 0.25, ease: "power3.out" })
-  gsap.from(".tape-card", { y: 50, opacity: 0, duration: 0.8, stagger: 0.12, delay: 0.35, ease: "power2.out" })
+  // Waapi entrance (no GSAP in the app flow — saves ~60 kB gzip on /extract)
+  const rise = (el: Element, dy: number, delay = 0, duration = 700) => {
+    el.animate(
+      [{ transform: `translateY(${dy}px)`, opacity: 0 }, { transform: "none", opacity: 1 }],
+      { duration, delay, easing: "cubic-bezier(.22,1,.36,1)", fill: "both" },
+    )
+  }
+  const badge = document.querySelector(".ex-hero-badge")
+  if (badge) rise(badge, 24)
+  const title = document.querySelector(".ex-title")
+  if (title) rise(title, 40, 100, 900)
+  const sub = document.querySelector(".ex-sub")
+  if (sub) rise(sub, 20, 250)
+  document.querySelectorAll(".tape-card").forEach((el, i) => rise(el, 50, 350 + i * 120))
 
   // Tab switch animation
   watch(activeTab, (val) => {
-    const selector = val === 'gem' ? '.tab-gem' : '.tab-agent'
+    const selector = val === "skill" ? ".tab-skill" : ".tab-agent"
     const el = document.querySelector(selector)
-    if (el) {
-      gsap.fromTo(el, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power3.out' })
-    }
+    if (el) rise(el, 20, 0, 500)
   })
 
   // JSON paste glow watcher
@@ -63,10 +72,13 @@ function handleSpotlight(e: MouseEvent) {
 function handleMagnetic(e: MouseEvent) {
   const btn = e.currentTarget as HTMLElement
   const rect = btn.getBoundingClientRect()
-  gsap.to(btn, { x: (e.clientX - rect.left - rect.width / 2) * 0.25, y: (e.clientY - rect.top - rect.height / 2) * 0.25, duration: 0.4, ease: "power2.out" })
+  btn.style.transition = "transform .15s ease-out"
+  btn.style.transform = `translate(${(e.clientX - rect.left - rect.width / 2) * 0.25}px, ${(e.clientY - rect.top - rect.height / 2) * 0.25}px)`
 }
 function resetMagnetic(e: MouseEvent) {
-  gsap.to(e.currentTarget as HTMLElement, { x: 0, y: 0, duration: 0.9, ease: "elastic.out(1, 0.3)" })
+  const btn = e.currentTarget as HTMLElement
+  btn.style.transition = "transform .7s cubic-bezier(.34,1.56,.64,1)"
+  btn.style.transform = "translate(0, 0)"
 }
 
 const router = useRouter()
@@ -165,7 +177,7 @@ async function handleUrlFetch() {
 
 /* ── Provider manager — the harness window ── */
 /* Rate-limit notes live in i18n under extract.limits.* */
-const PROVIDERS_WITH_LIMITS = ["groq", "mistral", "nvidia"]
+const PROVIDERS_WITH_LIMITS = ["vllm_sr", "gemini", "nvidia", "openrouter", "groq"]
 
 const providerList = ref<ProviderEntry[]>([])
 const activeProviderId = ref("")
@@ -200,12 +212,12 @@ async function refreshHealth() {
 void fetchHealthStatus().then((h) => { healthStatus.value = h; healthLastChecked.value = Date.now() })
 
 const activeProvider = computed(() => providerList.value.find((p) => p.id === activeProviderId.value))
-const ocrReady = computed(() =>
-  providerList.value.some((p) => p.id === "mistral") && envStatus.value["MISTRAL_API_KEY"] === true,
-)
-/** preset usable = no envKey needed OR that env key exists server-side (strict once loaded) */
+/** MinerU's agent tier needs no key, so OCR is always available (≤10 MB / ≤20 pages). */
+const ocrReady = computed(() => true)
+/** preset usable = local user key, no envKey needed, or that env key exists server-side */
 function presetReady(p: ProviderEntry): boolean {
   if (!p.isPreset || !p.envKey) return true
+  if ((p.apiKey || "").trim()) return true // user pasted their own key for this preset
   if (!envLoaded.value) return true // status fetch in flight — neutral
   return envStatus.value[p.envKey] === true // blank/missing key = NOT available
 }
@@ -222,15 +234,29 @@ function refreshProviders() {
   providerList.value = loadProviders()
   const stillThere = providerList.value.some((p) => p.id === activeProviderId.value)
   if (!stillThere) {
-    const first = providerList.value[0]
+    const presets = providerList.value.filter((p) => p.isPreset)
+    const locals = providerList.value.filter((p) => !p.isPreset)
+    const first = presets.find((p) => presetReady(p)) ?? locals[0] ?? presets[0]
     activeProviderId.value = first?.id ?? ""
-    activeModel.value = first?.model || first?.models[0] || ""
+    activeModel.value = first?.model || first?.models?.[0] || ""
   } else {
     const a = activeProvider.value
     if (a && !a.models.includes(activeModel.value)) activeModel.value = a.model || a.models[0] || ""
   }
 }
 refreshProviders()
+// env status arrives async — if the current preset turned out to be keyless, move to a ready one
+watch(envLoaded, () => {
+  if (activeProvider.value?.isPreset && !presetReady(activeProvider.value)) refreshProviders()
+})
+// preset BYOK — key stays in this browser
+const presetKeyDraft = ref<Record<string, string>>({})
+function savePresetKey(p: ProviderEntry) {
+  setPresetKey(p.id, presetKeyDraft.value[p.id] || "")
+  presetKeyDraft.value[p.id] = ""
+  refreshProviders()
+  selectProvider(p.id)
+}
 
 function selectProvider(id: string) {
   activeProviderId.value = id
@@ -321,7 +347,7 @@ function askDelete(p: ProviderEntry) {
 }
 
 /* ── AI Agent — page-chunked extraction ── */
-const activeTab = ref<"gem" | "agent">("gem")
+const activeTab = ref<"skill" | "agent">("skill")
 const agentRunning = ref(false)
 const agentError = ref<string | null>(null)
 const agentProgress = ref<AgentProgress[]>([])
@@ -360,11 +386,14 @@ async function startAgent(resume = false) {
     const buf = await pdfFile.value.arrayBuffer()
     let pages = await extractPdfPages(buf)
     if (forceOcr.value || needsOcr(pages)) {
-      // text-to-text models can't read scans — Mistral OCR first (625 pages/min free)
+      // text-to-text models can't read scans — MinerU first (free tier: ≤10 MB, ≤20 pages)
       ocrUsed.value = true
       pipeStage.value = "ocr"
       agentProgress.value = [{ index: 0, status: "running", note: t("extract.agent.ocrRunningNote") }]
-      pages = await ocrPdf(pdfFile.value)
+      pages = await ocrPdf(pdfFile.value, {
+        signal: abortCtl.signal,
+        onNote: (note) => { agentProgress.value = [{ index: 0, status: "running", note }] },
+      })
       if (abortCtl.signal.aborted) throw new Error("cancelled")
     } else {
       ocrUsed.value = false
@@ -519,7 +548,16 @@ async function openReport(row: SessionRow) {
   const db = getDB()
   const rec = await db.results.get(row.resultId!)
   if (!rec) return
-  localStorage.setItem("rpdf2cbt-last-result", JSON.stringify({ paper: rec.paper, answers: {}, status: {}, createdAt: rec.createdAt, score: rec.score }))
+  localStorage.setItem("rpdf2cbt-last-result", JSON.stringify({
+    paper: rec.paper,
+    answers: rec.answers || {},
+    status: rec.status || {},
+    timeSpent: rec.timeSpent || {},
+    bookmarks: rec.bookmarks || {},
+    timeLeft: rec.timeLeft ?? 0,
+    createdAt: rec.createdAt,
+    score: rec.score,
+  }))
   router.push("/results")
 }
 
@@ -560,7 +598,9 @@ function dismissResult() {
 
 /* ── Session persistence — refresh pe kuch loss nahi ── */
 const savedTab = localStorage.getItem("rpdf2cbt-extract-tab")
-if (savedTab === "gem" || savedTab === "agent") activeTab.value = savedTab
+if (savedTab === "skill" || savedTab === "gem" || savedTab === "agent") {
+  activeTab.value = savedTab === "gem" ? "skill" : savedTab
+}
 pasteText.value = localStorage.getItem("rpdf2cbt-extract-paste") || ""
 watch(activeTab, (v) => localStorage.setItem("rpdf2cbt-extract-tab", v))
 watch(pasteText, (v) => { try { localStorage.setItem("rpdf2cbt-extract-paste", v) } catch { /* quota */ } })
@@ -594,38 +634,39 @@ void (async () => {
       <p class="ex-sub text-ink/60 mt-3 max-w-xl text-[16px] leading-relaxed">{{ t('extract.sub') }}</p>
 
       <div class="mt-10 grid gap-8">
-        <!-- Step I — GEM -->
+        <!-- Step I — Skill (paste JSON) -->
         <!-- Flow tabs -->
         <div class="sticky top-24 z-30 flex gap-2 px-1 overflow-x-auto">
-          <button @click="activeTab='gem'" :class="['min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-bold transition-all shrink-0', activeTab==='gem' ? 'bg-pen text-white shadow-[0_10px_25px_-12px_rgba(47,95,224,0.6)]' : 'bg-white border border-ink/12 text-ink/60 hover:text-ink']">{{ t('extract.tab.gem') }}</button>
+          <button @click="activeTab='skill'" :class="['min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-bold transition-all shrink-0', activeTab==='skill' ? 'bg-pen text-white shadow-[0_10px_25px_-12px_rgba(47,95,224,0.6)]' : 'bg-white border border-ink/12 text-ink/60 hover:text-ink']">{{ t('extract.tab.skill') }}</button>
           <button @click="activeTab='agent'" :class="['min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-bold transition-all shrink-0', activeTab==='agent' ? 'bg-pen text-white shadow-[0_10px_25px_-12px_rgba(47,95,224,0.6)]' : 'bg-white border border-ink/12 text-ink/60 hover:text-ink']">{{ t('extract.tab.agent') }}</button>
         </div>
 
-        <!-- ═══ TAB 1 · GEM — paste JSON ═══ -->
-        <div v-show="activeTab==='gem'" class="grid gap-6 tab-gem">
+        <!-- ═══ TAB 1 · SKILL — paste JSON ═══ -->
+        <div v-show="activeTab==='skill'" class="grid gap-6 tab-skill">
           <div class="tape-card relative rounded-lg bg-white p-4 lg:p-7 pt-9 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] spotlight-card overflow-hidden" style="transform: rotate(-0.3deg)" @mousemove="handleSpotlight">
             <div class="tape" aria-hidden="true"></div>
             <div class="flex items-center gap-2.5 mb-2 min-w-0">
               <span class="w-9 h-9 rounded-xl bg-pen/10 grid place-items-center shrink-0"><Sparkles class="w-4.5 h-4.5 text-pen" /></span>
-              <span class="font-mono text-[11px] font-bold tracking-[0.25em] text-pen break-words">{{ t('extract.gem.label') }}</span>
+              <span class="font-mono text-[11px] font-bold tracking-[0.25em] text-pen break-words">{{ t('extract.skill.label') }}</span>
             </div>
-            <div class="text-xl lg:text-2xl font-bold font-display tracking-tight break-words">{{ t('extract.gem.title') }}</div>
+            <div class="text-xl lg:text-2xl font-bold font-display tracking-tight break-words">{{ t('extract.skill.title') }}</div>
             <div class="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
               <div class="rounded-2xl border border-ink/10 bg-paper p-4">
                 <div class="font-hand text-2xl text-pen leading-none">1</div>
-                <p class="mt-2 text-[13px] text-ink/65 leading-snug">{{ t('extract.gem.step1') }}</p>
-                <a href="https://ishortn.ink/gemini-gem" target="_blank" @mousemove="handleMagnetic" @mouseleave="resetMagnetic" class="magnetic-btn group mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pen text-white text-xs font-bold transition-transform hover:-translate-y-0.5">
-                  {{ t('extract.gem.step1.cta') }} <ArrowRight class="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                <p class="mt-2 text-[13px] text-ink/65 leading-snug">{{ t('extract.skill.step1') }}</p>
+                <a :href="SKILL_URL" target="_blank" rel="noopener" @mousemove="handleMagnetic" @mouseleave="resetMagnetic" class="magnetic-btn group mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pen text-white text-xs font-bold transition-transform hover:-translate-y-0.5">
+                  {{ t('extract.skill.step1.cta') }} <ArrowRight class="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                 </a>
+                <a v-if="HAS_SKILL_SHARE" :href="GEMINI_SKILLS_URL" target="_blank" rel="noopener" class="mt-2 block font-mono text-[10px] text-ink/40 underline break-all">gemini.google.com/skills</a>
               </div>
               <div class="rounded-2xl border border-ink/10 bg-paper p-4">
                 <div class="font-hand text-2xl text-pen leading-none">2</div>
-                <p class="mt-2 text-[13px] text-ink/65 leading-snug">{{ t('extract.gem.step2') }}</p>
+                <p class="mt-2 text-[13px] text-ink/65 leading-snug">{{ t('extract.skill.step2') }}</p>
                 <span class="font-hand text-lg text-ink/45 -rotate-2 inline-block mt-2">ctrl+A, ctrl+C</span>
               </div>
               <div class="rounded-2xl border border-ink/10 bg-paper p-4">
                 <div class="font-hand text-2xl text-pen leading-none">3</div>
-                <p class="mt-2 text-[13px] text-ink/65 leading-snug">{{ t('extract.gem.step3') }}</p>
+                <p class="mt-2 text-[13px] text-ink/65 leading-snug">{{ t('extract.skill.step3') }}</p>
                 <ClipboardPaste class="w-5 h-5 text-ink/35 mt-2" />
               </div>
             </div>
@@ -634,7 +675,7 @@ void (async () => {
                 <div class="absolute inset-0 grid place-items-center pointer-events-none select-none">
                   <img :src="jsonSvg" alt="" aria-hidden="true" class="w-14 h-14 opacity-[0.07]" />
                 </div>
-                <textarea v-model="pasteText" rows="12" :placeholder="t('extract.gem.pastePlaceholder')" class="json-textarea relative w-full min-w-0 min-h-[250px] bg-transparent p-4 font-mono text-xs text-ink focus:outline-none placeholder:text-ink/30 break-words"></textarea>
+                <textarea v-model="pasteText" rows="12" :placeholder="t('extract.skill.pastePlaceholder')" class="json-textarea relative w-full min-w-0 min-h-[250px] bg-transparent p-4 font-mono text-xs text-ink focus:outline-none placeholder:text-ink/30 break-words"></textarea>
               </div>
               <label class="relative min-w-0 rounded-2xl border-2 border-dashed border-ink/15 flex flex-col items-center justify-center gap-2 text-center p-3 cursor-pointer hover:border-pen/50 hover:bg-pen/[0.03] transition-colors min-h-[250px]">
                 <input type="file" accept="application/pdf" class="hidden" @change="(e)=>{onPdf(e); onPdfAgent()}" />
@@ -642,23 +683,23 @@ void (async () => {
                   <img :src="pdfSvg" alt="" class="w-14 h-14 opacity-80" />
                   <img v-if="uploadDone" :src="doneUploadSvg" alt="" class="absolute -bottom-1 -right-2 w-6 h-6 drop-shadow" />
                 </span>
-                <span class="text-[11px] font-semibold text-ink/55 leading-snug px-1 break-all">{{ pdfFile ? pdfFile.name : t('extract.gem.pdfPrompt') }}</span>
+                <span class="text-[11px] font-semibold text-ink/55 leading-snug px-1 break-all">{{ pdfFile ? pdfFile.name : t('extract.skill.pdfPrompt') }}</span>
                 <div v-if="uploadPct !== null" class="w-full px-4 mt-1">
                   <div class="h-1.5 rounded-full bg-ink/10 overflow-hidden">
                     <div class="h-full bg-pen transition-all duration-200" :style="{ width: uploadPct + '%' }"></div>
                   </div>
-                  <span class="font-mono text-[10px] text-ink/45 mt-1 inline-block">{{ uploadDone ? t('extract.gem.savedToBrowser') : uploadPct + "%" }}</span>
+                  <span class="font-mono text-[10px] text-ink/45 mt-1 inline-block">{{ uploadDone ? t('extract.skill.savedToBrowser') : uploadPct + "%" }}</span>
                 </div>
                 <span v-else-if="pdfFile && uploadDone" class="font-mono text-[10px] text-correct">✓ {{ (pdfFile.size / 1024 / 1024).toFixed(2) }} MB</span>
               </label>
             </div>
             <div class="mt-4 flex flex-wrap gap-3">
-              <button :disabled="parsing" class="min-h-[44px] px-6 py-3 rounded-xl bg-pen text-white text-sm font-bold disabled:opacity-50 transition-transform hover:-translate-y-0.5" @click="handlePasteParse">{{ parsing ? t('extract.gem.parsing') : t('extract.gem.parseBtn') }} <ArrowRight v-if="!parsing" class="w-4 h-4 inline ml-1" /></button>
-              <button class="min-h-[44px] px-5 py-3 rounded-xl border-2 border-ink/12 text-sm font-semibold text-ink/70 hover:border-ink/30 hover:text-ink transition-colors" @click="pasteText=''">{{ t('extract.gem.clear') }}</button>
+              <button :disabled="parsing" class="min-h-[44px] px-6 py-3 rounded-xl bg-pen text-white text-sm font-bold disabled:opacity-50 transition-transform hover:-translate-y-0.5" @click="handlePasteParse">{{ parsing ? t('extract.skill.parsing') : t('extract.skill.parseBtn') }} <ArrowRight v-if="!parsing" class="w-4 h-4 inline ml-1" /></button>
+              <button class="min-h-[44px] px-5 py-3 rounded-xl border-2 border-ink/12 text-sm font-semibold text-ink/70 hover:border-ink/30 hover:text-ink transition-colors" @click="pasteText=''">{{ t('extract.skill.clear') }}</button>
             </div>
             <div class="mt-4 flex flex-col sm:flex-row gap-2">
-              <input v-model="pasteUrl" :placeholder="t('extract.gem.urlPlaceholder')" class="flex-1 min-w-0 w-full bg-paper border border-ink/12 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-pen/50 placeholder:text-ink/35 break-all" />
-              <button class="min-h-[44px] px-5 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-semibold text-ink/70 hover:border-ink/30 hover:text-ink transition-colors shrink-0" @click="handleUrlFetch">{{ t('extract.gem.fetchUrl') }}</button>
+              <input v-model="pasteUrl" :placeholder="t('extract.skill.urlPlaceholder')" class="flex-1 min-w-0 w-full bg-paper border border-ink/12 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-pen/50 placeholder:text-ink/35 break-all" />
+              <button class="min-h-[44px] px-5 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-semibold text-ink/70 hover:border-ink/30 hover:text-ink transition-colors shrink-0" @click="handleUrlFetch">{{ t('extract.skill.fetchUrl') }}</button>
             </div>
             <div v-if="error" class="mt-4 p-4 bg-redmargin/[0.07] border border-redmargin/30 rounded-2xl text-sm text-redmargin font-medium whitespace-pre-wrap break-words break-all overflow-hidden">{{ error }}</div>
             <div v-if="issuesText" class="mt-2 p-4 bg-hlyellow/40 border border-hlyellow rounded-2xl text-xs text-ink/75 whitespace-pre-wrap break-words break-all overflow-hidden">{{ issuesText }}</div>
@@ -690,12 +731,11 @@ void (async () => {
             <p v-if="resumeAvailable && !agentRunning" class="mt-3 text-[13px] font-medium text-green-700">✓ {{ t('extract.agent.checkpointFound') }}</p>
             <label class="mt-3 flex items-start gap-2 text-xs text-ink/60 cursor-pointer">
               <input type="checkbox" v-model="forceOcr" class="accent-pen mt-0.5" />
-              <span>{{ t('extract.agent.ocrQ') }}<b>Mistral OCR</b>{{ t('extract.agent.ocrNeeds') }}<b>{{ t('extract.agent.ocrDirect') }}</b></span>
+              <span>{{ t('extract.agent.ocrQ') }}<b>MinerU</b>{{ t('extract.agent.ocrNeeds') }}<b>{{ t('extract.agent.ocrDirect') }}</b></span>
             </label>
             <div class="mt-2 px-3 py-2 rounded-lg bg-hlyellow/15 border border-hlyellow/30 text-[11px] text-ink/75 flex items-start gap-2">
               <span class="shrink-0 mt-0.5">⚠</span>
-              <span v-if="ocrReady">{{ t('extract.agent.ocrConsent') }}</span>
-              <span v-else class="text-redmargin">{{ t('extract.agent.ocrNeedKey') }}</span>
+              <span>{{ t('extract.agent.ocrConsent') }}</span>
             </div>
           </div>
 
@@ -719,10 +759,10 @@ void (async () => {
 
                   <!-- OCR readiness chip + health refresh -->
                   <div class="flex items-center gap-2 flex-wrap">
-                    <span :class="['inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold', ocrReady ? 'bg-correct/[0.1] text-green-700 ring-1 ring-correct/30' : 'bg-redmargin/[0.08] text-redmargin ring-1 ring-redmargin/30']">
-                      {{ ocrReady ? "✓ " + t('extract.settings.ocrReady') : "✕ " + t('extract.settings.ocrOff') }}
+                    <span :class="['inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold', 'bg-correct/[0.1] text-green-700 ring-1 ring-correct/30']">
+                      ✓ {{ t('extract.settings.ocrReady') }}
                     </span>
-                    <span class="text-[10px] text-ink/40">{{ ocrReady ? t('extract.settings.ocrReadyNote') : t('extract.settings.ocrOffNote') }}</span>
+                    <span class="text-[10px] text-ink/40">{{ t('extract.settings.ocrReadyNote') }}</span>
                   </div>
                   <div class="flex items-center gap-2">
                     <button @click="refreshHealth" :disabled="healthChecking" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-ink/10 bg-paper text-[11px] font-bold text-ink/70 hover:border-pen hover:text-pen disabled:opacity-40">{{ healthChecking ? 'Checking…' : '↻ Recheck providers' }}</button>
@@ -744,13 +784,25 @@ void (async () => {
                           <span class="text-sm font-extrabold font-display text-ink">{{ p.name }}</span>
                           <span :class="['w-5 h-5 rounded-full grid place-items-center text-[10px] font-bold', presetReady(p) && activeProviderId===p.id ? 'bg-pen text-white' : 'bg-ink/[0.06] text-transparent']">✓</span>
                         </button>
-                        <div class="font-mono text-[9px] mt-0.5" :class="presetReady(p) ? 'text-green-700' : 'text-redmargin'">{{ p.envKey ? (presetReady(p) ? 'env: ' + p.envKey + t('extract.settings.envDetected') : 'env: ' + p.envKey + t('extract.settings.envMissing')) : t('extract.settings.byok') }}</div>
+                        <div class="font-mono text-[9px] mt-0.5" :class="presetReady(p) ? 'text-green-700' : 'text-redmargin'">{{ p.apiKey ? t('extract.settings.presetKeySet') : p.envKey ? (presetReady(p) ? 'env: ' + p.envKey + t('extract.settings.envDetected') : t('extract.settings.useMyKey')) : t('extract.settings.byok') }}</div>
                         <div v-if="healthStatus[p.id]" class="font-mono text-[8px] mt-0.5 truncate" :class="healthStatus[p.id]!.ok ? 'text-green-700' : 'text-amber-600'">{{ healthStatus[p.id]!.ok ? '✓ working' : '✗ not working' + (healthStatus[p.id]!.error ? ' — ' + (healthStatus[p.id]!.error as string).slice(0,45) : '') }}</div>
                         <div class="mt-2 flex flex-wrap gap-1">
                           <button v-for="m in p.models" :key="m" :disabled="!presetReady(p)" @click="presetReady(p) && selectModel(p.id, m)" :class="['px-2 py-1 rounded-lg font-mono text-[9px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed', presetReady(p) && activeProviderId===p.id && activeModel===m ? 'bg-pen text-white' : 'bg-paper border border-ink/12 text-ink/60 hover:border-pen/50 hover:text-pen']" :title="t('extract.settings.useModel') + m">{{ m }}</button>
                           <span v-if="!p.models.length" class="font-mono text-[9px] text-ink/35">{{ t('extract.settings.noModelsListed') }}</span>
                         </div>
                         <div v-if="PROVIDERS_WITH_LIMITS.includes(p.id)" class="mt-1.5 font-mono text-[8px] leading-snug text-ink/40">{{ t('extract.limits.' + p.id) }}</div>
+                        <!-- BYOK for a preset: key saved in this browser only -->
+                        <div class="mt-2 flex gap-1">
+                          <input
+                            :value="presetKeyDraft[p.id] || ''"
+                            @input="presetKeyDraft[p.id] = ($event.target as HTMLInputElement).value"
+                            type="password"
+                            autocomplete="off"
+                            :placeholder="t('extract.settings.presetKeyPh')"
+                            class="flex-1 min-w-0 border border-ink/15 rounded-lg px-2 py-1 bg-white font-mono text-[9px] text-ink focus:outline-none focus:ring-1 focus:ring-pen/40"
+                          />
+                          <button @click="savePresetKey(p)" class="px-2 py-1 rounded-lg bg-pen text-white text-[9px] font-bold shrink-0">{{ p.apiKey ? t('extract.settings.presetKeyClear') : t('extract.settings.presetKeySave') }}</button>
+                        </div>
                       </div>
                     </div>
                     <p class="mt-2 text-[11px] text-ink/45">{{ t('extract.settings.limitsNote.a') }}<code class="bg-paper px-1 rounded border border-ink/10">providers.yaml</code>{{ t('extract.settings.limitsNote.b') }}</p>
@@ -851,15 +903,16 @@ void (async () => {
             <div v-if="agentError" class="mt-3 p-4 rounded-2xl bg-paper border border-ink/10 text-sm">
               <div class="font-display font-bold text-sm text-ink">Stuck? Don't wait —</div>
               <ul class="mt-1.5 list-disc list-inside text-ink/60 space-y-1 leading-relaxed">
-                <li><b>401</b> Missing key → on <code>localhost:5173</code> add <code>.env.local</code> with <code>MISTRAL_API_KEY=...</code> or add a local BYOK provider in Settings.</li>
-                <li><b>502</b> Bad Gateway → provider down or endpoint not in <code>providers.yaml</code>. Tap <b>change</b> to switch model, or use <b>GEM flow</b> (free, no key, 100+ pages, no 20MB limit).</li>
+                <li><b>401</b> Missing key → paste a key into any preset ("Use my key"), add a local provider, or set the env var on Vercel (e.g. <code>GEMINI_API_KEY</code>).</li>
+                <li><b>502</b> Bad Gateway → provider down or endpoint not in <code>providers.yaml</code>. Tap <b>change</b> to switch model/provider, or use the <b>Skill tab</b> (paste JSON from a free AI chat).</li>
+                <li><b>429</b> Rate limit → free tiers are small (Groq ≈8K TPM). Wait, or use a bigger-context provider like Gemini.</li>
                 <li>Progress shows <code>failed</code> → you still get partial paper if some pages succeeded. Hit <b>Cancel</b> then <b>Resume</b> — checkpoints save per batch.</li>
               </ul>
               <div class="mt-3 flex flex-wrap gap-2">
-                <button @click="activeTab='gem'" class="px-4 py-2 rounded-xl bg-pen text-white text-xs font-bold hover:-translate-y-0.5 transition-transform">Try GEM flow →</button>
+                <button @click="activeTab='skill'" class="px-4 py-2 rounded-xl bg-pen text-white text-xs font-bold hover:-translate-y-0.5 transition-transform">Try skill flow →</button>
                 <button @click="showSettings=true" class="px-4 py-2 rounded-xl border-2 border-ink/12 bg-white text-xs font-bold text-ink/70 hover:border-ink/30">Switch provider</button>
               </div>
-              <div class="mt-2 font-mono text-[10px] text-ink/35">Tip: poolside 1M/32k now batches 12 pages/req (was 5) → 46p in 4 req vs 16. labs 256k batches 8. Less waiting, uses your maxTokens.</div>
+              <div class="mt-2 font-mono text-[10px] text-ink/35">Tip: batch size comes from each model's context window (providers.yaml) — Gemini 1M reads more pages per request than Groq's 128K/8K-TPM free tier.</div>
             </div>
           </div>
           </div>

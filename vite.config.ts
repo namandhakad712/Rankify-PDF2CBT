@@ -25,6 +25,13 @@ function vercelApiDev() {
           if (req.url.startsWith('/api/agent/chat')) {
             const parsed = JSON.parse(body.toString('utf8') || '{}')
             send(await core.handleChat({ ...parsed, authHeader: (req.headers.authorization as string) || '' }))
+          } else if (req.url.startsWith('/api/agent/ocr')) {
+            const parsed = JSON.parse(body.toString('utf8') || '{}') as { step?: string; taskId?: string; name?: string; base64?: string; language?: string }
+            send(parsed.step === 'status'
+              ? await core.handleOcrStatus({ taskId: parsed.taskId })
+              : parsed.step === 'inline'
+                ? await core.handleOcrInline(parsed)
+                : await core.handleOcrSubmit(parsed))
           } else if (req.url.startsWith('/api/agent/health')) {
             send(await core.handleHealth())
           } else if (req.url.startsWith('/api/agent/status')) {

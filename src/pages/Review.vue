@@ -19,7 +19,6 @@ const showRendered = ref(true)
 function optionsCompact(q: UniversalQuestion): boolean {
   return !!q.options?.length && q.options.every((o) => (o || "").length <= 26)
 }
-import gsap from "gsap"
 import katex from "katex"
 import { t } from "@/lib/i18n"
 
@@ -51,14 +50,24 @@ function autoSave() {
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     if (!paper.value) return
-    localStorage.setItem("rpdf2cbt-review", JSON.stringify(paper.value))
-    getDB().papers.put({ id: "review", paper: paper.value, updatedAt: Date.now() })
+    const plain = JSON.parse(JSON.stringify(paper.value))
+    localStorage.setItem("rpdf2cbt-review", JSON.stringify(plain))
+    // clone: Vue's reactive Proxy cannot be structured-cloned into IndexedDB
+    getDB().papers.put({ id: "review", paper: plain, updatedAt: Date.now() })
+      .catch((e) => console.warn("[review] draft save failed", e))
   }, 500)
 }
 watch(paper, () => { if (paper.value) autoSave() }, { deep: true })
 
 onMounted(async () => {
-  setTimeout(() => gsap.from(".rev-zone", { y: 26, opacity: 0, duration: 0.55, stagger: 0.07, ease: "power2.out" }), 100)
+  setTimeout(() => {
+    document.querySelectorAll(".rev-zone").forEach((el, i) => {
+      el.animate(
+        [{ transform: "translateY(26px)", opacity: 0 }, { transform: "none", opacity: 1 }],
+        { duration: 550, delay: i * 70, easing: "cubic-bezier(.22,1,.36,1)", fill: "both" },
+      )
+    })
+  }, 100)
   const raw = localStorage.getItem("rpdf2cbt-review")
   if (raw) {
     try { paper.value = JSON.parse(raw) } catch {}

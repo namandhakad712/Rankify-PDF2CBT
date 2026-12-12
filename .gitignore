@@ -25,10 +25,16 @@ dist-ssr
 .env.*
 !.env.example
 
-# Editor
-.vscode/*
-!.vscode/extensions.json
+# Editor / tooling (never commit)
+.vscode
 .idea
+.dsh-vision-router
+.dsh
+.playwright-cli
+opencode.json
+.claude
+.cursor
+.aider*
 .DS_Store
 *.suo
 *.ntvs*
@@ -39,9 +45,8 @@ dist-ssr
 # OS
 Thumbs.db
 
-# Optional local notes
+# Scratch notes / local exports
+temp/
 temp.md
 tmp.md
-temp/
-opencode.json
-.playwright-cli
+*.local.json

@@ -1,5 +1,6 @@
-// Paste JSON handler — PRIMARY flow (GEM chat → paste here)
-// User gets JSON from Gemini GEM (ishortn.ink/gemini-gem) and pastes here
+// Paste JSON handler — PRIMARY flow (AI skill chat → paste here)
+// User gets JSON from Gemini skill (skills/rankify-pdf-extract/SKILL.md) or any
+// AI chat and pastes it here.
 
 import type { UniversalPaper } from "@/types"
 import { jsonrepair } from "jsonrepair"
@@ -104,7 +105,7 @@ function isQuestionsArray(v: unknown): v is { questions: unknown[] } {
   return !!v && typeof v === "object" && Array.isArray((v as Record<string, unknown>).questions) && !("meta" in (v as Record<string, unknown>))
 }
 
-// For paste URL fetch (GEM share link)
+// For paste URL fetch (skill share link)
 export async function fetchAndParse(url: string): Promise<ParseResult> {
   const res = await fetch(url)
   if (!res.ok) return { ok: false, error: `Fetch failed ${res.status}` }

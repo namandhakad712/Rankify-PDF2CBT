@@ -4,7 +4,6 @@ import { useRouter } from "vue-router"
 import type { UniversalPaper } from "@/types"
 import { getDB } from "@/lib/db"
 import MathText from "@/components/MathText.vue"
-import gsap from 'gsap'
 import { t } from "@/lib/i18n"
 
 const router = useRouter()
@@ -14,6 +13,7 @@ const answers = ref<Record<string, string | string[]>>({})
 const status = ref<Record<string, "notVisited"|"notAnswered"|"answered"|"marked"|"markedAnswered">>({})
 const timeLeft = ref(0)
 let timer: number | null = null
+let submitted = false
 /* ── 1. timer presets + practice mode ── */
 const PRESETS = [15, 30, 60, 90, 120, 180]
 const showPresetMenu = ref(false)
@@ -133,11 +133,13 @@ onMounted(async () => {
     if (!status.value[qq.id]) status.value[qq.id] = "notVisited"
     if (timeSpent.value[qq.id] == null) timeSpent.value[qq.id] = 0
   })
+  if (!paper.value.questions.length) return
   status.value[paper.value.questions[0].id] = "notAnswered"
   startQTimer(paper.value.questions[0].id)
   timer = window.setInterval(() => {
     if (!practiceMode.value && timeLeft.value > 0) {
       timeLeft.value -= 1
+      if (timeLeft.value === 0) submit() // time up → submit automatically
     }
     // also accumulate per-q (1s granularity) even in practice for analytics
     if (activeQId) timeSpent.value[activeQId] = (timeSpent.value[activeQId] || 0) + 1
@@ -289,6 +291,8 @@ const practiceCounts = computed(() => {
 
 function submit() {
   if (!paper.value) return
+  if (submitted) return
+  submitted = true
   flushQTimer()
   // 9. streak — local daily
   try {
@@ -324,7 +328,22 @@ function submit() {
     return !!a && (a as string) === qq.answer
   }
   const correct = paper.value.questions.filter(isCorrect).length
-  getDB().results.add({ paperId: "current", paper: paper.value, score: { total: total.value, obtained: correct, percentage: Math.round(100*correct/total.value) }, breakdown: [], createdAt: Date.now() })
+  // IndexedDB structured-clone rejects Vue's reactive Proxy → clone first,
+  // await it, and keep answers/status with the attempt so old reports work.
+  const plainPaper = JSON.parse(JSON.stringify(paper.value)) as typeof paper.value
+  const percentage = total.value ? Math.round(100 * correct / total.value) : 0
+  void getDB().results.add({
+    paperId: "current",
+    paper: plainPaper,
+    score: { total: total.value, obtained: correct, percentage },
+    breakdown: [],
+    createdAt: Date.now(),
+    answers: JSON.parse(JSON.stringify(answers.value)),
+    status: JSON.parse(JSON.stringify(status.value)),
+    timeSpent: JSON.parse(JSON.stringify(timeSpent.value)),
+    bookmarks: JSON.parse(JSON.stringify(bookmarks.value)),
+    timeLeft: timeLeft.value,
+  }).catch((e) => console.warn("[results] could not store attempt", e))
   router.push("/results")
 }
 
@@ -333,11 +352,14 @@ const fmt = computed(() => {
   return `${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`
 })
 
-// Question transition animation
+// Question transition animation (WAAPI — no GSAP in the test flow)
 watch(idx, () => {
   const sheet = document.querySelector('.q-sheet')
   if (sheet) {
-    gsap.fromTo(sheet, { opacity: 0.5, y: 12 }, { opacity: 1, y: 0, duration: 0.3, ease: 'power2.out' })
+    sheet.animate(
+      [{ opacity: 0.5, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 300, easing: 'cubic-bezier(.22,1,.36,1)' },
+    )
   }
 })
 
@@ -346,7 +368,13 @@ watch(timeLeft, (val) => {
   if (val === 60) {
     const timerEl = document.querySelector('.timer-display')
     if (timerEl) {
-      gsap.fromTo(timerEl, { x: -3 }, { x: 0, duration: 0.4, ease: 'elastic.out(1,0.3)', repeat: 2 })
+      timerEl.animate(
+        [
+          { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' },
+          { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' },
+        ],
+        { duration: 420, easing: 'ease-out' },
+      )
     }
   }
 })

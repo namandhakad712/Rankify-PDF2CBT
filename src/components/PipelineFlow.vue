@@ -81,7 +81,7 @@ const iconCls = (s: St) => (s === "idle" ? "opacity-30" : "opacity-100")
       <!-- Mistral OCR -->
       <div :class="['relative flex flex-col items-center gap-1 rounded-xl px-3 py-3 min-w-[92px]', cls(ocrSt)]">
         <img :src="pdfOcrSvg" alt="" class="w-7 h-7" :class="ocrSt === 'active' ? 'opacity-100 animate-pulse' : iconCls(ocrSt)" />
-        <span class="font-mono text-[9px] font-bold tracking-wider uppercase text-center leading-tight">Mistral<br />OCR</span>
+        <span class="font-mono text-[9px] font-bold tracking-wider uppercase text-center leading-tight">MinerU<br />OCR</span>
         <span v-if="ocrSt !== 'idle'" class="absolute -top-2 right-1 font-mono text-[8px] bg-hlyellow text-ink px-1 rounded-full">{{ ocrUsed ? t('pipeline.on') : t('pipeline.skip') }}</span>
       </div>
       <div class="flex items-center font-mono text-lg" :class="arrowCls(idx > ORDER.indexOf('ocr'))">›</div>

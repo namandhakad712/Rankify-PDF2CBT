@@ -6,9 +6,15 @@ import path from "node:path"
 import YAML from "yaml"
 import OpenAI from "openai"
 
-type YamlFile = { providers?: { id: string; endpoint: string }[] }
+type YamlModel = string | { id: string; contextWindow?: number; maxTokens?: number }
+type YamlProvider = {
+  id: string; name?: string; endpoint: string; response?: string; priority?: number
+  envKey?: string; docsUrl?: string; jsonMode?: boolean; tokenParam?: string
+  contextWindow?: number; maxTokens?: number; models?: YamlModel[]
+}
 
-export function allowedEndpoints(): string[] {
+/** Read src/config/providers.yaml from the repo (several cwd depths for dev/prod). */
+export function readProviders(): YamlProvider[] {
   const candidates = [
     path.join(process.cwd(), "src/config/providers.yaml"),
     path.join(process.cwd(), "../src/config/providers.yaml"),
@@ -16,11 +22,24 @@ export function allowedEndpoints(): string[] {
   ]
   for (const p of candidates) {
     try {
-      const f = YAML.parse(fs.readFileSync(p, "utf8")) as YamlFile
-      return (f.providers || []).map((x) => x.endpoint.replace(/\/+$/, ""))
+      const f = YAML.parse(fs.readFileSync(p, "utf8")) as { providers?: YamlProvider[] }
+      return f.providers || []
     } catch { /* next */ }
   }
   return []
+}
+
+/** Canonical base URL: strip trailing slashes AND a trailing /chat/completions. */
+export function baseEndpoint(raw: string): string {
+  return String(raw || "")
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/chat\/completions$/i, "")
+    .replace(/\/+$/, "")
+}
+
+export function allowedEndpoints(): string[] {
+  return readProviders().map((x) => baseEndpoint(x.endpoint))
 }
 
 /** process.env first, then .env files (dev convenience) — quotes stripped */
@@ -31,7 +50,7 @@ export function getEnv(name: string): string {
       const txt = fs.readFileSync(path.join(process.cwd(), file), "utf8")
       const m = new RegExp(`^${name}\\s*=\\s*(.*)$`, "m").exec(txt)
       if (m) {
-        const raw = m[1].trim().replace(/^["']|["']$/, "")
+        const raw = m[1].trim().replace(/^["']|["']$/g, "")
         if (raw) return raw // blank value = not set, keep looking
       }
     } catch { /* next file */ }
@@ -41,64 +60,49 @@ export function getEnv(name: string): string {
 
 const jsonOut = (status: number, json: unknown) => ({ status, json })
 
-/** Which provider env keys are configured (booleans only — values never leave the server) */
-export async function handleStatus(): Promise<{ status: number; json: unknown }> {
-  type P = { id: string; name: string; endpoint: string; response?: string; envKey?: string; docsUrl?: string; models?: unknown[] }
-  let presets: { id: string; name: string; endpoint: string; response: string; envKey: string; docsUrl?: string; models: string[] }[] = []
-  let yamlOk = false
-  let yamlError: string | null = null
-  for (const candidate of [
-    path.join(process.cwd(), "src/config/providers.yaml"),
-    path.join(process.cwd(), "../src/config/providers.yaml"),
-    path.join(process.cwd(), "../../src/config/providers.yaml"),
-  ]) {
-    try {
-      const f = YAML.parse(fs.readFileSync(candidate, "utf8")) as { providers?: P[] }
-      presets = (f.providers || []).map((x) => ({
-        id: x.id, name: x.name, endpoint: x.endpoint.replace(/\/+$/, ""),
-        response: x.response || "openai-completions", envKey: x.envKey || "",
-        docsUrl: x.docsUrl, models: (x.models || []).map((m: unknown) => typeof m === "string" ? m : (m as { id: string }).id),
-      }))
-      yamlOk = true
-      break
-    } catch (e) { yamlError = e instanceof Error ? e.message.slice(0,120) : String(e) }
+function presetMeta(p: YamlProvider) {
+  return {
+    id: p.id,
+    name: p.name || p.id,
+    endpoint: baseEndpoint(p.endpoint),
+    response: p.response || "openai-completions",
+    envKey: p.envKey || "",
+    docsUrl: p.docsUrl,
+    jsonMode: p.jsonMode !== false,
+    tokenParam: p.tokenParam,
+    contextWindow: p.contextWindow,
+    maxTokens: p.maxTokens,
+    models: (p.models || []).map((m) => typeof m === "string" ? m : m.id),
+    modelsMeta: (p.models || []).map((m) => typeof m === "string"
+      ? { id: m }
+      : { id: m.id, contextWindow: m.contextWindow, maxTokens: m.maxTokens }),
   }
-  // Fallback hardcoded list so env check works even if yaml bundling fails
-  const FIXED_KEYS = ["GROQ_API_KEY","MISTRAL_API_KEY","NVIDIA_API_KEY","POOLSIDE_API_KEY","OPENCODE_API_KEY","INFERX_API_KEY"]
-  const allKeys = new Set([...presets.map(p=>p.envKey).filter(Boolean) as string[], ...FIXED_KEYS])
-  const envKeys: Record<string, boolean> = {}
-  for (const k of allKeys) envKeys[k] = !!getEnv(k)
-  // Debug: list which env keys exist in process.env without exposing values
-  const envSeen = Object.keys(process.env).filter(k => k.includes("API_KEY")).sort()
-  return jsonOut(200, { presets, envKeys, debug: { yamlOk, yamlError, cwd: process.cwd(), envSeen, nodeEnv: process.env.VERCEL_ENV || process.env.NODE_ENV || null } })
 }
 
-/** Real provider health — tries tiny request with the server key, not just env presence */
+/** Which provider env keys are configured (booleans only — values never leave the server) */
+export async function handleStatus(): Promise<{ status: number; json: unknown }> {
+  const providers = readProviders()
+  const presets = providers.map(presetMeta)
+  const envKeys: Record<string, boolean> = {}
+  for (const p of presets) if (p.envKey) envKeys[p.envKey] = !!getEnv(p.envKey)
+  // OCR (MinerU) — the agent tier needs no key at all, token is optional
+  envKeys.MINERU_API_KEY = !!getEnv("MINERU_API_KEY")
+  return jsonOut(200, { presets, envKeys })
+}
+
+/** Real provider health — tiny GET /models per provider, cached by the client */
 export async function handleHealth(): Promise<{ status: number; json: unknown }> {
-  type P = { id: string; name: string; endpoint: string; response?: string; envKey?: string; docsUrl?: string; models?: (string | { id: string })[]; agentId?: string }
-  let providers: P[] = []
-  for (const candidate of [
-    path.join(process.cwd(), "src/config/providers.yaml"),
-    path.join(process.cwd(), "../src/config/providers.yaml"),
-    path.join(process.cwd(), "../../src/config/providers.yaml"),
-  ]) {
-    try {
-      const f = YAML.parse(fs.readFileSync(candidate, "utf8")) as { providers?: P[] }
-      providers = f.providers || []
-      break
-    } catch {}
-  }
+  const providers = readProviders()
   const results: Record<string, { ok: boolean; hasKey: boolean; status?: number; ms?: number; error?: string }> = {}
-  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
   await Promise.all(providers.map(async (p) => {
     const hasKey = p.envKey ? !!getEnv(p.envKey) : true
     if (!hasKey) { results[p.id] = { ok: false, hasKey: false, error: "no key" }; return }
     const key = p.envKey ? getEnv(p.envKey) : ""
-    // openai-compatible endpoints — retry 2× if timeout/5xx, then mark not working
     for (let attempt = 1; attempt <= 2; attempt++) {
       const start = Date.now()
       try {
-        const base = p.endpoint.replace(/\/+$/, "").replace(/\/chat\/completions$/, "")
+        const base = baseEndpoint(p.endpoint)
         const ctrl = new AbortController()
         const to = setTimeout(() => ctrl.abort(), 4500)
         const r = await fetch(`${base}/models`, { headers: key ? { Authorization: `Bearer ${key}` } : {}, signal: ctrl.signal })
@@ -107,7 +111,8 @@ export async function handleHealth(): Promise<{ status: number; json: unknown }>
         if (r.ok) { results[p.id] = { ok: true, hasKey: true, status: r.status, ms }; return }
         const txt = (await r.text()).slice(0, 120)
         if (r.status === 429) { results[p.id] = { ok: true, hasKey: true, status: r.status, ms }; return }
-        if (r.status === 401 || r.status === 403 || attempt === 2) { results[p.id] = { ok: false, hasKey: true, status: r.status, error: txt, ms }; return }
+        if (r.status === 401 || r.status === 403) { results[p.id] = { ok: false, hasKey: true, status: r.status, error: txt || "key rejected", ms }; return }
+        if (attempt === 2) { results[p.id] = { ok: false, hasKey: true, status: r.status, error: txt || `HTTP ${r.status}`, ms }; return }
         await sleep(1200 * attempt)
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e)
@@ -123,29 +128,118 @@ export async function handleHealth(): Promise<{ status: number; json: unknown }>
 export async function handleChat(opts: {
   endpoint: string; response?: string; envKey?: string; model: string
   messages: { role: string; content: string }[]
-  temperature?: number; max_tokens?: number; response_format?: unknown
+  temperature?: number; max_tokens?: number; max_completion_tokens?: number
+  response_format?: unknown; tokenParam?: string; jsonMode?: boolean
   authHeader?: string
 }): Promise<{ status: number; json: unknown }> {
-  const endpoint = String(opts.endpoint || "").replace(/\/+$/, "")
-  if (!allowedEndpoints().includes(endpoint)) return jsonOut(403, { error: "Endpoint not in providers.yaml — add it to the repo file first" })
+  const endpoint = baseEndpoint(opts.endpoint)
+  const presets = readProviders()
+  const preset = presets.find((p) => baseEndpoint(p.endpoint) === endpoint)
+  if (!preset) return jsonOut(403, { error: "Endpoint not in providers.yaml — add it to the repo file first" })
+
   const authHeader = opts.authHeader ?? ""
   let key = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : ""
   if (!key && opts.envKey && /^[A-Z0-9_]+$/.test(opts.envKey)) key = getEnv(opts.envKey)
   if (!key) return jsonOut(401, { error: `Missing key — set ${opts.envKey || "the env var"} on Vercel/.env.local or send Authorization header` })
 
+  const jsonMode = opts.jsonMode ?? (preset.jsonMode !== false)
+  const tokenParam = opts.tokenParam || preset.tokenParam || "max_tokens"
+  const maxTokens = opts.max_completion_tokens ?? opts.max_tokens
+
   const client = new OpenAI({ apiKey: key, baseURL: endpoint, maxRetries: 0, timeout: 8000 })
   try {
-    if (opts.response === "openai-responses") {
+    if ((opts.response || preset.response) === "openai-responses") {
       const instructions = opts.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n") || undefined
       const input = opts.messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))
-      const r = await client.responses.create({ model: opts.model, instructions, input, temperature: opts.temperature ?? 0.2, max_output_tokens: Math.min(opts.max_tokens ?? 6000, 65536) } as never)
+      const r = await client.responses.create({ model: opts.model, instructions, input, temperature: opts.temperature ?? 0.2, max_output_tokens: Math.min(maxTokens ?? 6000, 65536) } as never)
       const text = r.output_text ?? (r as unknown as { output?: { content?: { text?: string } }[] }).output?.flatMap((o) => o.content || []).map((c) => c.text || "").join("") ?? ""
       return jsonOut(200, { content: text })
     }
-    const r = await client.chat.completions.create({ model: opts.model, messages: opts.messages as never, temperature: opts.temperature ?? 0.2, max_tokens: opts.max_tokens, response_format: opts.response_format as never })
+    const body: Record<string, unknown> = {
+      model: opts.model,
+      messages: opts.messages,
+      temperature: opts.temperature ?? 0.2,
+      [tokenParam]: maxTokens,
+    }
+    if (jsonMode) body.response_format = opts.response_format ?? { type: "json_object" }
+    const r = await client.chat.completions.create(body as never)
     return jsonOut(200, r)
   } catch (e: unknown) {
     const status = (e as { status?: number }).status ?? 502
     return jsonOut(status >= 400 && status < 600 ? status : 502, { error: `${status} ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) })
+  }
+}
+
+// ── OCR / document parsing — MinerU ──────────────────────────────────────
+// MinerU "Agent" API needs no login/token: 10 MB + 20 pages, IP rate-limited.
+// Flow (kept short so one serverless call never needs to live for minutes):
+//   1. POST step=submit   → server asks MinerU for a signed upload URL
+//   2. browser PUTs the PDF straight to that URL (no 4.5 MB body limit)
+//   3. POST step=status   → server polls MinerU and returns Markdown when done
+// `step=inline` exists as a fallback for tiny PDFs when the direct PUT is
+// blocked by CORS: the file travels base64 through the function (<3.5 MB).
+const MINERU_AGENT = "https://mineru.net/api/v1/agent"
+
+async function mineruJson(url: string, init: RequestInit): Promise<{ status: number; json: Record<string, unknown> }> {
+  const r = await fetch(url, init)
+  const text = await r.text()
+  let j: Record<string, unknown> = {}
+  try { j = JSON.parse(text) as Record<string, unknown> } catch { j = { msg: text.slice(0, 300) } }
+  return { status: r.status, json: j }
+}
+
+async function mineruSubmit(fileName: string, language = "en"): Promise<{ taskId: string; uploadUrl: string }> {
+  const { status, json } = await mineruJson(`${MINERU_AGENT}/parse/file`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ file_name: fileName, language, is_ocr: true, enable_formula: true, enable_table: true }),
+  })
+  const data = (json.data || {}) as { task_id?: string; file_url?: string }
+  if (status !== 200 || !data.task_id || !data.file_url) {
+    throw new Error(`MinerU submit failed (${status}): ${String(json.msg || json.code || "unknown")}`)
+  }
+  return { taskId: data.task_id, uploadUrl: data.file_url }
+}
+
+export async function handleOcrSubmit(opts: { name?: string; language?: string }): Promise<{ status: number; json: unknown }> {
+  try {
+    const { taskId, uploadUrl } = await mineruSubmit(opts.name || "paper.pdf", opts.language || "en")
+    return jsonOut(200, { taskId, uploadUrl })
+  } catch (e) {
+    return jsonOut(502, { error: e instanceof Error ? e.message : String(e) })
+  }
+}
+
+export async function handleOcrInline(opts: { name?: string; base64?: string; language?: string }): Promise<{ status: number; json: unknown }> {
+  const b64 = String(opts.base64 || "")
+  if (!b64) return jsonOut(400, { error: "base64 file required" })
+  const bytes = Buffer.from(b64, "base64")
+  if (bytes.byteLength > 10 * 1024 * 1024) return jsonOut(413, { error: "MinerU accepts ≤10 MB — compress or split the PDF" })
+  try {
+    const { taskId, uploadUrl } = await mineruSubmit(opts.name || "paper.pdf", opts.language || "en")
+    const put = await fetch(uploadUrl, { method: "PUT", body: bytes })
+    if (!put.ok) return jsonOut(502, { error: `MinerU upload failed (${put.status})` })
+    return jsonOut(200, { taskId })
+  } catch (e) {
+    return jsonOut(502, { error: e instanceof Error ? e.message : String(e) })
+  }
+}
+
+export async function handleOcrStatus(opts: { taskId?: string }): Promise<{ status: number; json: unknown }> {
+  const taskId = String(opts.taskId || "").trim()
+  if (!taskId) return jsonOut(400, { error: "taskId required" })
+  try {
+    const { status, json } = await mineruJson(`${MINERU_AGENT}/parse/${encodeURIComponent(taskId)}`, { method: "GET" })
+    const data = (json.data || {}) as { state?: string; markdown_url?: string; err_msg?: string }
+    if (status !== 200) return jsonOut(502, { error: `MinerU status failed (${status})` })
+    if (data.state === "failed") return jsonOut(200, { state: "failed", error: data.err_msg || "MinerU parse failed" })
+    if (data.state !== "done" || !data.markdown_url) return jsonOut(200, { state: data.state || "pending" })
+    // Pull the Markdown here: the CDN link is not guaranteed to allow browser CORS.
+    const md = await fetch(data.markdown_url)
+    if (!md.ok) return jsonOut(502, { error: `MinerU markdown download failed (${md.status})` })
+    const text = await md.text()
+    return jsonOut(200, { state: "done", markdown: text })
+  } catch (e) {
+    return jsonOut(502, { error: e instanceof Error ? e.message : String(e) })
   }
 }
