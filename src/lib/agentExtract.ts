@@ -371,7 +371,7 @@ export async function runAgentExtract(opts: {
     const charCap = Math.floor((limitsFor(entry, entry.model || "").contextWindow * 3) / 4)
     const rawText = batch.text.trim()
     const pageText = rawText.length > charCap ? rawText.slice(0, charCap) : rawText
-    const skipNote = shouldSkipLLM(pageText)
+    const skipNote = limitsFor(entry, entry.model || entry.models[0] || "").contextWindow >= 200000 ? null : shouldSkipLLM(pageText)
     if (skipNote) {
       for (const idx of batch.indices) {
         progress[idx] = { index: idx, status: "done", note: skipNote }
@@ -456,7 +456,7 @@ export async function runAgentExtract(opts: {
           failedPages.map((f) => `Page ${f.index + 1}: ${f.error}`).join("\n"),
       )
     }
-    throw new Error("Extraction finished but 0 questions found — is this actually a question paper? For scans, enable ORC below; otherwise use the Skill tab.")
+    throw new Error("Extraction finished but 0 questions found — is this actually a question paper? For scans, OCR runs automatically; for prose PDFs use the Skill tab.")
   }
   if (failedPages.length) {
     // keep pipeline alive — user gets partial paper + can resume failed pages

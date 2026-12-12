@@ -205,8 +205,10 @@ const healthChecking = ref(false)
 async function refreshHealth() {
   healthChecking.value = true
   try {
-    const h = await fetchHealthStatus(true)
+    const [h, env] = await Promise.all([fetchHealthStatus(true), fetchEnvStatus(true)])
     healthStatus.value = h
+    envStatus.value = env
+    envLoaded.value = true
     healthLastChecked.value = Date.now()
   } finally { healthChecking.value = false }
 }
@@ -218,8 +220,9 @@ async function findWorkingModel() {
   findStatus.value = null
   healthChecking.value = true
   try {
-    const h = await fetchHealthStatus(true)
+    const [h, env] = await Promise.all([fetchHealthStatus(true), fetchEnvStatus(true)])
     healthStatus.value = h
+    envStatus.value = env
     healthLastChecked.value = Date.now()
     const okPreset = providerList.value.find((p) => p.isPreset && presetReady(p) && h[p.id]?.ok)
     const pick = okPreset || providerList.value.find((p) => !p.isPreset || presetReady(p))
@@ -818,7 +821,7 @@ void (async () => {
               <span class="font-mono text-[10px] uppercase tracking-wider text-ink/40">MinerU API</span>
               <input v-model="mineruKey" type="password" autocomplete="off" placeholder="token (optional · 200 MB / 200 pages)" class="flex-1 min-w-[12rem] border border-ink/15 rounded-lg px-2 py-1 bg-white font-mono text-[11px] focus:outline-none focus:ring-1 focus:ring-pen/40" />
               <button class="px-2.5 py-1 rounded-lg bg-pen text-white text-[10px] font-bold" @click="saveMineruKey">Save</button>
-              <span class="text-ink/40">no token → free tier (10 MB / 20 pages)</span>
+              <span class="text-ink/40">{{ envStatus.MINERU_API_KEY || mineruKey ? "API tier · 200 MB / 200 pages" : "free tier · 10 MB / 20 pages" }}</span>
             </div>
           </div>
 
