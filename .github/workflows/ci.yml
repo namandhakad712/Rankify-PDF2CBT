@@ -6,22 +6,36 @@ on:
   pull_request:
     branches: [main, master]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
+      # version comes from package.json "packageManager" — no duplicate pin
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 9
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: pnpm
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
 
       - name: Install deps
         run: pnpm install --frozen-lockfile
@@ -35,14 +49,8 @@ jobs:
       - name: Build (Vite + Rolldown)
         run: pnpm build
 
-      # Optional — enable when vitest added:
-      # - name: Test
-      #   run: pnpm exec vitest --run
-      # To add vitest: pnpm add -D vitest jsdom @vue/test-utils
-      # and add "test": "vitest --run" to package.json scripts.
-
-      - name: Check no .env leaked
+      - name: Check no secrets are tracked
         run: |
-          if git ls-files | grep -q "^\.env$"; then echo ".env committed!"; exit 1; fi
-          if git ls-files | grep -q "^\.vercel"; then echo ".vercel committed!"; exit 1; fi
+          if git ls-files | grep -qE '^\.env$|^\.env\.(local|production)$'; then echo ".env committed!"; exit 1; fi
+          if git ls-files | grep -qE '^\.vercel/'; then echo ".vercel committed!"; exit 1; fi
           echo "No secrets leaked"
