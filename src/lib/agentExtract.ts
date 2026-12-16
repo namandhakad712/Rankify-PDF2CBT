@@ -215,7 +215,15 @@ async function processChunk(
       return null
     }
     const qs = extractQuestions(j)
-    if (!qs.length) {
+    // `{"questions": []}` is a VALID answer ("this PDF has no questions") —
+    // not a provider failure. Treating it as failure used to walk the whole
+    // fallback chain and burn every free provider for nothing.
+    const explicitEmpty = !!j && typeof j === "object" && (
+      Array.isArray((j as { questions?: unknown }).questions) ||
+      Array.isArray((j as { paper?: { questions?: unknown } }).paper?.questions) ||
+      Array.isArray((j as { data?: { questions?: unknown } }).data?.questions)
+    )
+    if (!qs.length && !explicitEmpty) {
       diag.push(`✗ 0 questions · reply[:140]=${content.slice(0, 140).replace(/\s+/g, " ")}`)
       return null
     }
@@ -456,7 +464,11 @@ export async function runAgentExtract(opts: {
           failedPages.map((f) => `Page ${f.index + 1}: ${f.error}`).join("\n"),
       )
     }
-    throw new Error("Extraction finished but 0 questions found — is this actually a question paper? For scans, OCR runs automatically; for prose PDFs use the Skill tab.")
+    throw new Error(
+      "The AI read the pages but found no questions — this PDF doesn't look like a question paper. " +
+      "Nothing is wrong with your key: the selected provider answered successfully with an empty list, so the fallback chain was not used. " +
+      "Try a real exam/paper PDF, or use the Skill tab for other documents.",
+    )
   }
   if (failedPages.length) {
     // keep pipeline alive — user gets partial paper + can resume failed pages
