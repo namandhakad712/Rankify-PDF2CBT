@@ -91,6 +91,20 @@ async function uploadFile(file: File, uploadUrl: string, language: string, pageR
     if (put.ok) return
     throw new Error(`upload ${put.status}`)
   } catch {
+    // MinerU signed URLs on aliyuncs have NO CORS headers: a normal PUT with
+    // Content-Type: application/pdf triggers a preflight and is blocked.
+    // A no-cors PUT with a CORS-safelisted Content-Type skips the preflight —
+    // the browser sends the bytes, we get an opaque response, and the poll
+    // below tells us whether the upload actually worked.
+    try {
+      await fetch(uploadUrl, {
+        method: "PUT",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain" },
+        body: file,
+      })
+      return
+    } catch { /* fall through to server-side proxy */ }
     // Direct PUT blocked (CORS/offline) → send small files through the function
     if (file.size > 3.5 * 1024 * 1024) {
       throw new Error("Upload to MinerU was blocked and the file is too large for the proxy fallback. Try the Skill flow.")
