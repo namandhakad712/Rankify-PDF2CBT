@@ -105,15 +105,16 @@ async function uploadFile(file: File, uploadUrl: string, language: string, pageR
       })
       return
     } catch { /* fall through to server-side proxy */ }
-    // Direct PUT blocked (CORS/offline) → send small files through the function
-    if (file.size > 3.5 * 1024 * 1024) {
-      throw new Error("Upload to MinerU was blocked and the file is too large for the proxy fallback. Try the Skill flow.")
+    // Last resort: PUT from the function (signed URL already exists → separate
+    // short call, body ≤ 4.5 MB so base64 files up to ~3.2 MB are fine).
+    if (file.size > 3.2 * 1024 * 1024) {
+      throw new Error("MinerU's upload URL blocks browser uploads (CORS) and this file is too large for the proxy fallback. Split the PDF or use the Skill flow.")
     }
     const base64 = await fileToBase64(file)
     const r = await fetch("/api/agent/ocr", {
       method: "POST",
       headers: mineruHeaders(),
-      body: JSON.stringify({ step: "inline", name: file.name || "paper.pdf", language, pageRange, base64 }),
+      body: JSON.stringify({ step: "put", uploadUrl, base64 }),
     })
     if (!r.ok) {
       const t = await r.text()
