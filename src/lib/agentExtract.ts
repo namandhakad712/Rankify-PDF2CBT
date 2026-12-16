@@ -243,7 +243,21 @@ async function processChunk(
     }
     const res = tryParse(content)
     if (res) return res
-    // empty/unparseable → next link carries on
+    // The provider ANSWERED (HTTP 200) but not in the JSON we asked for.
+    // Do NOT hop to another provider — ask the SAME model once to repair it.
+    try {
+      const repair = await chatOnce(link.entry, link.model, [
+        ...messages,
+        { role: "assistant", content: content.slice(0, 12000) },
+        { role: "user", content: 'That reply could not be parsed as the required JSON. Using the PAGE_TEXT above, return ONLY the JSON object {"questions":[...],"lastCompleteQuestionNumber":<int|null>} — valid JSON, no prose, no code fences.' },
+      ], signal)
+      const fixed = tryParse(repair)
+      if (fixed) return fixed
+    } catch { /* fall through to the terminal error below */ }
+    throw new Error(
+      `${link.entry.name}/${link.model} answered, but not as the required JSON (no other provider was tried). ` +
+      `Reply starts: ${content.slice(0, 180).replace(/\s+/g, " ")}`,
+    )
   }
 
   // Whole chain dry — dense page? split & conquer once with same chain.
