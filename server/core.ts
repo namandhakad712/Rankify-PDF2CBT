@@ -262,8 +262,8 @@ async function mineruSubmit(fileName: string, language = "en", pageRange?: strin
   return { taskId: data.task_id, uploadUrl: data.file_url }
 }
 
-export async function handleOcrSubmit(opts: { name?: string; language?: string; pageRange?: string; token?: string; authHeader?: string }): Promise<{ status: number; json: unknown }> {
-  const token = mineruToken(opts)
+export async function handleOcrSubmit(opts: { name?: string; language?: string; pageRange?: string; token?: string; authHeader?: string; forceAgent?: boolean }): Promise<{ status: number; json: unknown }> {
+  const token = opts.forceAgent ? "" : mineruToken(opts)
   try {
     if (token) {
       const { taskId, uploadUrl } = await mineruPremiumSubmit(opts.name || "paper.pdf", token, opts.language || "en", opts.pageRange)

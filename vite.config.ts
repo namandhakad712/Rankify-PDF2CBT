@@ -26,7 +26,7 @@ function vercelApiDev() {
             const parsed = JSON.parse(body.toString('utf8') || '{}')
             send(await core.handleChat({ ...parsed, authHeader: (req.headers.authorization as string) || '' }))
           } else if (req.url.startsWith('/api/agent/ocr')) {
-            const parsed = JSON.parse(body.toString('utf8') || '{}') as { step?: string; taskId?: string; name?: string; base64?: string; language?: string; pageRange?: string; mode?: string; uploadUrl?: string }
+            const parsed = JSON.parse(body.toString('utf8') || '{}') as { step?: string; taskId?: string; name?: string; base64?: string; language?: string; pageRange?: string; mode?: string; uploadUrl?: string; forceAgent?: boolean }
             const auth = {
               token: (req.headers['x-mineru-token'] as string) || '',
               authHeader: (req.headers.authorization as string) || '',

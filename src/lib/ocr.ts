@@ -32,6 +32,7 @@ export function needsOcr(pages: string[]): boolean {
   return weak / pages.length >= 0.2
 }
 
+const AGENT_MAX_BYTES = 10 * 1024 * 1024
 const PREMIUM_MAX_BYTES = 200 * 1024 * 1024
 const AGENT_PAGES = 20
 const PREMIUM_PAGES = 200
@@ -61,11 +62,11 @@ function friendlyMineruError(status: number, raw: string): string {
   return `MinerU failed (${status}): ${raw.slice(0, 240)}`
 }
 
-async function submitTask(file: File, language: string, pageRange?: string): Promise<{ taskId: string; uploadUrl: string; mode: string }> {
+async function submitTask(file: File, language: string, pageRange?: string, forceAgent = false): Promise<{ taskId: string; uploadUrl: string; mode: string }> {
   const r = await fetch("/api/agent/ocr", {
     method: "POST",
     headers: mineruHeaders(),
-    body: JSON.stringify({ step: "submit", name: file.name || "paper.pdf", language, pageRange }),
+    body: JSON.stringify({ step: "submit", name: file.name || "paper.pdf", language, pageRange, forceAgent }),
   })
   const text = await r.text()
   if (!r.ok) throw new Error(friendlyMineruError(r.status, text))
@@ -147,9 +148,10 @@ async function runTask(
   pageRange: string | undefined,
   label: string,
   opts: OcrOpts,
+  forceAgent = false,
 ): Promise<string> {
   opts.onNote?.(`${label}Contacting MinerU…`)
-  const { taskId, uploadUrl, mode } = await submitTask(file, language, pageRange)
+  const { taskId, uploadUrl, mode } = await submitTask(file, language, pageRange, forceAgent)
   opts.onNote?.(`${label}Uploading PDF…`)
   await uploadFile(file, uploadUrl, language, pageRange)
 
@@ -198,12 +200,30 @@ export async function ocrPdf(file: File, opts: OcrOpts = {}): Promise<string[]> 
     ranges.push(undefined)
   }
 
-  const parts: string[] = []
-  for (let i = 0; i < ranges.length; i++) {
-    const range = ranges[i]
-    const label = range ? `Pages ${range} (${i + 1}/${ranges.length}) · ` : ""
-    const md = await runTask(file, language, range, label, opts)
-    parts.push(md)
+  const runAll = async (rs: (string | undefined)[], forceAgent: boolean): Promise<string[]> => {
+    const out: string[] = []
+    for (let i = 0; i < rs.length; i++) {
+      const range = rs[i]
+      const label = range ? `Pages ${range} (${i + 1}/${rs.length}) · ` : ""
+      out.push(await runTask(file, language, range, label, opts, forceAgent))
+    }
+    return out
+  }
+
+  let parts: string[]
+  try {
+    parts = await runAll(ranges, false)
+  } catch (err) {
+    // Premium uploads land on an Aliyun bucket without CORS → browser PUT is
+    // blocked. For ≤10 MB files the free agent tier uploads directly from the
+    // browser, so retry there instead of relaying through Vercel's 4.5 MB cap.
+    if (!premium || file.size > AGENT_MAX_BYTES || opts.signal?.aborted) throw err
+    const agentRanges: (string | undefined)[] = []
+    if (total > AGENT_PAGES) {
+      for (let start = 1; start <= total; start += AGENT_PAGES) agentRanges.push(`${start}-${Math.min(start + AGENT_PAGES - 1, total)}`)
+    } else agentRanges.push(undefined)
+    opts.onNote?.("MinerU API upload blocked in browser (CORS) — retrying on the free tier…")
+    parts = await runAll(agentRanges, true)
   }
   const chunks = markdownToChunks(parts.join("\n\n"))
   if (!chunks.length) throw new Error("MinerU returned no text — is the scan readable?")
