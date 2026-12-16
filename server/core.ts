@@ -294,6 +294,23 @@ export async function handleOcrInline(opts: { name?: string; base64?: string; la
   }
 }
 
+/** Step 3b: PUT the PDF from the function (premium OSS URLs reject browser CORS). */
+export async function handleOcrPut(opts: { uploadUrl?: string; base64?: string }): Promise<{ status: number; json: unknown }> {
+  const url = String(opts.uploadUrl || "")
+  if (!/^https:\/\/([a-z0-9.-]+\.)?(aliyuncs\.com|openxlab\.org\.cn)\//i.test(url)) {
+    return jsonOut(400, { error: "uploadUrl host not allowed" })
+  }
+  const bytes = Buffer.from(String(opts.base64 || ""), "base64")
+  if (!bytes.length) return jsonOut(400, { error: "base64 required" })
+  try {
+    const put = await fetch(url, { method: "PUT", body: bytes })
+    if (!put.ok) return jsonOut(502, { error: `MinerU upload failed (${put.status})` })
+    return jsonOut(200, { ok: true })
+  } catch (e) {
+    return jsonOut(502, { error: e instanceof Error ? e.message : String(e) })
+  }
+}
+
 export async function handleOcrStatus(opts: { taskId?: string; mode?: string; token?: string; authHeader?: string }): Promise<{ status: number; json: unknown }> {
   const taskId = String(opts.taskId || "").trim()
   if (!taskId) return jsonOut(400, { error: "taskId required" })
