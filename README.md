@@ -11,6 +11,8 @@
 </p>
 
 [![Version](https://img.shields.io/badge/Version-1.0.0-7c3aed?style=for-the-badge&logo=semantic-release&logoColor=white)](https://github.com/namandhakad712/Rankify-PDF2CBT)
+
+[![CI](https://github.com/namandhakad712/Rankify-PDF2CBT/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/namandhakad712/Rankify-PDF2CBT/actions/workflows/ci.yml)
 [![Tech Stack](https://img.shields.io/badge/Tech-Vite_+_Vue_3_+_Rolldown-646cff?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev)
 [![Platform](https://img.shields.io/badge/Platform-Web_Light-00DC82?style=for-the-badge&logo=vite&logoColor=white)](https://rankify-pdf2cbt.vercel.app)
 [![License](https://img.shields.io/badge/License-PolyForm--Noncommercial-4a4a4a?style=for-the-badge)](https://polyformproject.org/licenses/noncommercial/1.0.0)
@@ -482,6 +484,11 @@ npx serve dist -l 3000
 
 **Answer inputs cover every type:** MCQ/true-false/match/AR buttons, MSQ checkboxes, NAT keypad, fill-blank text field, essay textarea (saved with the attempt), passage parent with linked children.
 
+### 🔁 CI / CD
+
+- **CI** (.github/workflows/ci.yml, GitHub Actions): pnpm 9.15.9 via packageManager, Node 22, cached pnpm store → install → vue-tsc → `pnpm test` (18 cases) → `pnpm build` → tracked-secret check. Runs on every push/PR to `main`; concurrency cancels superseded runs.
+- **CD**: Vercel Git integration — every push to `main` builds with `pnpm build` (Framework: Vite, Output: `dist`). Functions are in `api/agent/*` (chat, ocr, status, health) + `api/feedback`; durations live in `vercel.json` (ocr 60 s, chat 30 s, status/health 10 s).
+- **Secrets**: none in the repo. Set env vars per Vercel project (Production + Preview) and **redeploy** after changing them: `VLLM_SR_API_KEY`, `AGNES_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `MINERU_API_KEY` (all optional), `FEEDBACK_WEBHOOK_URL`, `VITE_GTM_ID`.
 ### ☁️ Vercel Hobby — how the free tier is kept free
 
 | Lever | What we do |
