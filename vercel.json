@@ -28,7 +28,7 @@
     }
   ],
   "functions": {
-    "api/agent/chat.ts": { "maxDuration": 30, "includeFiles": "src/config/providers.yaml, server/**" },
+    "api/agent/chat.ts": { "maxDuration": 60, "includeFiles": "src/config/providers.yaml, server/**" },
     "api/agent/ocr.ts": { "maxDuration": 60, "includeFiles": "src/config/providers.yaml, server/**" },
     "api/agent/status.ts": { "maxDuration": 10, "includeFiles": "src/config/providers.yaml, server/**" },
     "api/agent/health.ts": { "maxDuration": 10, "includeFiles": "src/config/providers.yaml, server/**" },

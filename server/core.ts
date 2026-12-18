@@ -147,7 +147,7 @@ export async function handleChat(opts: {
   const tokenParam = opts.tokenParam || preset.tokenParam || "max_tokens"
   const maxTokens = opts.max_completion_tokens ?? opts.max_tokens
 
-  const client = new OpenAI({ apiKey: key, baseURL: endpoint, maxRetries: 0, timeout: 8000 })
+  const client = new OpenAI({ apiKey: key, baseURL: endpoint, maxRetries: 0, timeout: 45000 })
   try {
     if ((opts.response || preset.response) === "openai-responses") {
       const instructions = opts.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n") || undefined

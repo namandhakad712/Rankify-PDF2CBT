@@ -113,6 +113,7 @@ async function chatOnce(
   model: string,
   messages: ProviderMessage[],
   signal: AbortSignal,
+  timeoutMs = 15000,
 ): Promise<string> {
   let wait = 900
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -121,7 +122,7 @@ async function chatOnce(
       const p = providerChat(entry, { model, messages, responseFormat: { type: "json_object" } })
       let to: ReturnType<typeof setTimeout> | null = null
       const t = new Promise<never>((_, rej) => {
-        to = setTimeout(() => rej(new Error("408 page timeout 8s")), 8000)
+        to = setTimeout(() => rej(new Error("408 request timeout")), timeoutMs)
       })
       try {
         return await Promise.race([p, t])
@@ -231,11 +232,16 @@ async function processChunk(
     return { questions: qs, lastNum: Number(lcn) || expectNext - 1 }
   }
 
+  // One-shot requests carry the whole paper → allow up to 55 s (function max
+  // is 60 s); small page chunks stay quick so a dead provider fails fast.
+  const promptChars = messages.reduce((s, m) => s + m.content.length, 0)
+  const reqTimeout = Math.max(15000, Math.min(55000, 8000 + Math.floor(promptChars / 3)))
+
   for (const link of chain) {
     if (signal.aborted) throw new Error("cancelled")
     let content: string
     try {
-      content = await chatOnce(link.entry, link.model, messages, signal)
+      content = await chatOnce(link.entry, link.model, messages, signal, reqTimeout)
     } catch (e: unknown) {
       const msg = (e instanceof Error ? e.message : String(e)).slice(0, 140).replace(/\s+/g, " ")
       diag.push(`✗ ${link.entry.name}/${link.model}: ${msg}`)
