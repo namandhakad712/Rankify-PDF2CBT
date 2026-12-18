@@ -1,5 +1,5 @@
 // Paste JSON handler — PRIMARY flow (AI skill chat → paste here)
-// User gets JSON from Gemini skill (skills/rankify-pdf-extract/SKILL.md) or any
+// User gets JSON from the Gemini skill (SKILL.md at repo root) or any
 // AI chat and pastes it here.
 
 import type { UniversalPaper } from "@/types"

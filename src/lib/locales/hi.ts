@@ -218,7 +218,7 @@ const dict: Record<string, string> = {
     'extract.settings.form.noModels': 'कनेक्ट हो गया, पर कोई मॉडल नहीं — मॉडल id हाथ से लिखें',
     'extract.settings.form.connected': 'कनेक्ट हो गया — ',
     'extract.settings.form.modelsFound': 'मॉडल मिले',
-    'extract.limits.vllm_sr': 'vLLM-SR फ्री की: 1M कॉन्टेक्स्ट · 32k आउट · फ्रंटियर मॉडल पूल · सिर्फ रिसर्च/ईवैल, रिक्वेस्ट लॉग होती हैं',
+    'extract.limits.vllm_sr': 'vLLM-SR फ्री की: 1M कॉन्टेक्स्ट · 65k आउट · DeepSeek V4.1 Flash पूल · सिर्फ रिसर्च/ईवैल, रिक्वेस्ट लॉग होती हैं',
     'extract.limits.gemini': 'Gemini free API: 1M context · 65K output · no card needed · free prompts may train Google models',
     'extract.limits.openrouter': 'OpenRouter free models: 20 RPM / 50 RPD (1,000 RPD after a one-time $10 top-up)',
     'extract.limits.groq': 'Groq free tier: 30 RPM · 1,000 RPD · only 8K TPM / 200K TPD (≈20 chunk calls/day)',

@@ -217,7 +217,7 @@ const dict: Record<string, string> = {
     'extract.settings.form.noModels': 'Connected, but no models listed — type a model id manually',
     'extract.settings.form.connected': 'Connected — ',
     'extract.settings.form.modelsFound': 'models found',
-    'extract.limits.vllm_sr': 'vLLM-SR free key: 1M context · 32k out · frontier model pool · research/eval only, requests are logged',
+    'extract.limits.vllm_sr': 'vLLM-SR free key: 1M context · 65k out · DeepSeek V4.1 Flash pool · research/eval only, requests are logged',
     'extract.limits.gemini': 'Gemini free API: 1M context · 65K output · no card needed · free prompts may train Google models',
     'extract.limits.openrouter': 'OpenRouter free models: 20 RPM / 50 RPD (1,000 RPD after a one-time $10 top-up)',
     'extract.limits.groq': 'Groq free tier: 30 RPM · 1,000 RPD · only 8K TPM / 200K TPD (≈20 chunk calls/day)',

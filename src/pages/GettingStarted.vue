@@ -73,7 +73,7 @@ onBeforeUnmount(() => { ctx?.revert() })
             <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words min-w-0">{{ t('gs.s1.title') }}</h2>
           </div>
           <ol class="mt-4 list-decimal list-inside text-[15px] text-ink/65 space-y-1.5 leading-relaxed break-words">
-            <li class="break-words">{{ t('gs.s1.l1a') }}<a :href="SKILL_URL" target="_blank" rel="noopener" class="text-pen underline decoration-wavy underline-offset-2 break-all">skills/rankify-pdf-extract</a>{{ t('gs.s1.l1b') }}</li>
+            <li class="break-words">{{ t('gs.s1.l1a') }}<a :href="SKILL_URL" target="_blank" rel="noopener" class="text-pen underline decoration-wavy underline-offset-2 break-all">SKILL.md</a>{{ t('gs.s1.l1b') }}</li>
             <li class="break-words">{{ t('gs.s1.l2') }}</li>
             <li class="break-words">{{ t('gs.s1.l3a') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">UniversalPaper</code>{{ t('gs.s1.l3b') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">{questions:[]}</code>.</li>
             <li class="break-words">{{ t('gs.s1.l4a') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">stripFences()</code>{{ t('gs.s1.l4b') }}</li>

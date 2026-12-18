@@ -6,7 +6,7 @@ export const SKILL_SHARE_URL = "https://ishortn.ink/gemini-gem"
 
 /** Repo folder containing the importable SKILL.md (fallback/offline path). */
 export const SKILL_REPO_URL =
-  "https://github.com/namandhakad712/Rankify-PDF2CBT/tree/main/skills/rankify-pdf-extract"
+  "https://github.com/namandhakad712/Rankify-PDF2CBT/blob/main/SKILL.md"
 
 /** What the "Open skill" button actually opens. */
 export const SKILL_URL = SKILL_SHARE_URL || SKILL_REPO_URL

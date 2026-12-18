@@ -326,7 +326,7 @@ graph LR
 ```mermaid
 %%{init: {'theme':'base', 'themeVariables': { 'primaryColor':'#7c3aed','primaryTextColor':'#fff','primaryBorderColor':'#5b21b6','lineColor':'#0ea5e9','secondaryColor':'#f59e0b','tertiaryColor':'#10b981'}}}%%
 graph LR
-    A[📤 PDF Upload<br/>for crop] --> B[🔗 Gemini Skill<br/>skills/rankify-pdf-extract]
+    A[📤 PDF Upload<br/>for crop] --> B[🔗 Gemini Skill<br/>SKILL.md]
     B --> C[📋 Paste JSON<br/>/extract]
     C --> D[👁️ Review & Crop<br/>per Q pdf.js]
     D --> E[🎮 CBT<br/>Single shell]
@@ -399,7 +399,7 @@ graph LR
 + 🛡️ The skill flow needs NO key — paste JSON straight from your own AI chat
 + 📝 4 serverless routes: /api/agent/chat, /api/agent/ocr (MinerU), /api/agent/health, /api/agent/status
 + 🔒 Client-only PDF + JSON — Dexie 5 tables, no tracking, PWA precache offline
-+ ✅ UniversalPaper contract AGENT.md (runtime shape src/types/index.ts) — free strings
++ ✅ UniversalPaper contract SKILL.md (runtime shape src/types/index.ts) — free strings
 + ✅ Hardened headers + health cached 24h + 2 retries (vercel.json)
 + ⚡ Context-aware batching from providers.yaml limits + question-like page skip + per-page checkpoints
 + 🚀 App flow ships without GSAP (WAAPI animations) and without non-English locale chunks
@@ -508,7 +508,7 @@ All docs = Vue SFC in `src/pages/`, routed via `src/router/index.ts:3`,SEO via `
 
 **For contributors:**
 
-**Repo docs:** [`AGENT.md`](AGENT.md) (JSON contract) · [`skills/`](skills/README.md) (importable skill) · [`AUDIT.md`](AUDIT.md) (Dec 2026 drift audit + roadmap) · [`DESIGN.md`](DESIGN.md) (design system)
+**Repo docs:** [`SKILL.md`](SKILL.md) (the importable skill + JSON contract) · [`AUDIT.md`](AUDIT.md) (Dec 2026 drift audit + roadmap) · [`DESIGN.md`](DESIGN.md) (design system)
 
 ```bash
 pnpm exec vue-tsc -b --noEmit  # typecheck

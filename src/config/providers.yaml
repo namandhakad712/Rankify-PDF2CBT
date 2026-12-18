@@ -34,12 +34,12 @@ providers:
     response: openai-completions
     envKey: VLLM_SR_API_KEY
     docsUrl: https://app.vllm-sr.ai/docs
-    # Free key, 1M context / 32k output, routes to a frontier-model pool.
+    # Free key, 1M context / 64K output, routes to a frontier-model pool.
     # Research/eval only and requests are logged → never send student PII.
     models:
       - id: vllm-sr/auto
         contextWindow: 1048576
-        maxTokens: 32000
+        maxTokens: 64000
 
   - id: agnes
     name: Agnes AI
