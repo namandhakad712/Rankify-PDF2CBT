@@ -377,7 +377,35 @@ export async function runAgentExtract(opts: {
   }
   const { batchSize, concurrency, delay: cfgDelay } = getBatchConfig(entry, entry.model || entry.models[0] || "")
   const effDelay = delayMs ?? cfgDelay
-  const batches = chunkPages(pages, batchSize)
+
+  // ── Planner: pick the FEWEST requests the output budget allows ──────────
+  // Context window is rarely the bottleneck — the answer tokens are.
+  // est. output ≈ questions × ~220 tokens (stem, options, answer, explanation).
+  // Keep each response ≤ 50% of the model's max output so it can never be cut.
+  const lim = limitsFor(entry, entry.model || entry.models[0] || "")
+  const wholeText = pages.join("\n\n--- Page Break ---\n\n")
+  const estIn = Math.ceil(wholeText.length / 3.5)
+  const estQ = Math.max(1, (wholeText.match(/(?:^|\n)\s*(?:Q\.?\s*)?\d{1,3}[).:]\s+/g) || []).length)
+  const estOut = estQ * 220 + 400
+  const outBudget = Math.max(1500, lim.maxTokens * 0.5)
+  const ctxFits = wholeText.length < 3000000 && estIn + lim.maxTokens < lim.contextWindow * 0.75
+  let batches: { indices: number[]; text: string }[]
+  if (ctxFits) {
+    const need = Math.max(1, Math.min(pages.length, Math.ceil(estOut / outBudget)))
+    if (need <= 1) {
+      batches = [{ indices: pages.map((_, i) => i), text: wholeText }]
+    } else {
+      // balanced contiguous chunks (2-4 divisions for a 200-question paper)
+      batches = []
+      const per = Math.ceil(pages.length / need)
+      for (let i = 0; i < pages.length; i += per) {
+        const idxs = pages.map((_, k) => k).slice(i, i + per)
+        batches.push({ indices: idxs, text: idxs.map((k) => pages[k]).join("\n\n--- Page Break ---\n\n") })
+      }
+    }
+  } else {
+    batches = chunkPages(pages, batchSize)
+  }
   let batchCursor = 0
   const getNextBatch = (): { indices: number[]; text: string } | null => {
     while (batchCursor < batches.length) {
